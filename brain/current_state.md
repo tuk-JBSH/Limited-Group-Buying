@@ -44,6 +44,14 @@
 
 ## 🚀 Next Actionable TODOs (다음 세션 작업 가이드)
 
+### 0순위: 도메인 엔티티 & DAO/DTO 구조 및 제약조건 정합성 사전 검토 (Architecture & Constraint Review)
+- [ ] **0-1. 엔티티 & DB 제약조건 검토:**
+  - ERD([requirements_v0.1.md 7장](file:///c:/Users/JSH/Limited-Group-Buying/docs/requirements_v0.1.md#L182-L260))와 비교하여 테이블명, 컬럼명, 제약조건(Not Null, Unique, FK, Enum 문자열 매핑), 인덱스 설정이 요구사항에 부합하는지 꼼꼼히 점검.
+- [ ] **0-2. DAO(Repository) & DTO 계층 분리 검토:**
+  - 도메인 엔티티가 컨트롤러(API) 계층에 직접 노출되지 않도록 [docs/api_specification.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/api_specification.md)에 명세된 Request/Response DTO와의 분리 및 변환 로직 설계 점검.
+- [ ] **0-3. 비즈니스 정책 및 라이프사이클 반영 검토:**
+  - 5분 결제 유효시간(`expires_at`), 상태 불변성(`Rule-ORD-03`: `PAYMENT_COMPLETED` 확정 후 취소/대기 불가), 잔여 재고 계산(`qty_limited - qty_sold`) 로직이 엔티티/도메인 레벨에 완전하게 반영되었는지 검토.
+
 ### 1순위: Phase 3 STEP 1 (Baseline 재고 차감 비즈니스 로직 및 정합성 테스트)
 - [ ] **1-1. 주문/재고 차감 서비스(`OrderService` / `GroupBuyingService`) 구현:**
   - 비관적 락(`@Lock(LockModeType.PESSIMISTIC_WRITE)`)을 활용하여 `GroupBuying` 엔티티를 조회하고 `qty_sold` 증가 및 `Order` 생성
@@ -60,6 +68,7 @@
 ### 3순위: Phase 3 STEP 3 (원자적 쿼리 / Redis Fast-Fail 최적화 & 트러블슈팅 문서화)
 - [ ] 단일 원자적 쿼리(`UPDATE ... WHERE qty_sold < qty_limited`)로 전환 후 TPS / Latency 비교
 - [ ] 트러블슈팅 리포트 작성 (`docs/troubleshooting/level_1.md`)
+
 
 ---
 
