@@ -1,0 +1,46 @@
+services:
+  # MySQL 8.0 Main Database
+  mysql:
+    image: mysql:8.0
+    container_name: limited-gb-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: groupbuying
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: apppassword
+      TZ: Asia/Seoul
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  # Redis 7.x Cache & Distributed Lock
+  redis:
+    image: redis:7.2-alpine
+    container_name: limited-gb-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # k6 Load Testing Runner
+  k6:
+    image: grafana/k6:latest
+    container_name: limited-gb-k6
+    volumes:
+      - ./load-tests:/scripts
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    profiles:
+      - loadtest
+
+volumes:
+  mysql_data:
+  redis_data:

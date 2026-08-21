@@ -92,6 +92,15 @@
   - Linked baseline platform reference in `docs/technical_options_and_tradeoffs.md` and updated `build.gradle`.
 - **Tags:** `#docs`, `#immutable_versions`, `#springboot_4_0_6`, `#project_constitution`
 
+## 2026-08-21 18:27:45 KST
+- **Action:** Add Docker, Redis, and Load Testing (k6) Infrastructure Specification
+- **Details:**
+  - Added Docker Engine 29.x, Redis 7.2-alpine, Redisson 3.x, k6 v0.50+, and Spring Actuator/Prometheus to `docs/project_principles.md` Section 4.
+  - Created `docker-compose.yml` defining MySQL 8.0, Redis 7.x, and k6 container runners.
+  - Created initial k6 concurrent load testing scenario in `load-tests/order_concurrency_test.js`.
+- **Tags:** `#docker`, `#redis`, `#k6_loadtest`, `#infrastructure`, `#spec_update`
+
+
 
 
 

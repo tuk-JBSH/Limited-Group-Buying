@@ -12,10 +12,14 @@
 
 ## 🏗 System Architecture & Tech Stack (Iterative Strategy)
 - **Language & Runtime:** Java 21 LTS (확인됨)
-- **Framework & Libraries:** Spring Boot 4.0.6, Spring Data JPA
-- **Database:** MySQL 8.0, Redis (테스트/로컬: H2 & Testcontainers)
+- **Framework & Libraries:** Spring Boot 4.0.6, Spring Data JPA, Redisson 3.x
+- **Infrastructure (Docker):** Docker Engine 29.x / Compose v5.x (`docker-compose.yml`)
+- **Database:** MySQL 8.0 (`mysql:8.0`), H2 2.x (In-Memory for Test)
+- **In-Memory & Lock:** Redis 7.x (`redis:7.2-alpine`)
+- **Load Testing & Observability:** k6 (`grafana/k6:latest`), CountDownLatch, Spring Boot Actuator, Micrometer/Prometheus
 - **API Documentation:** OpenAPI 3.0.3 / Swagger ([docs/openapi.yaml](file:///c:/Users/JSH/Limited-Group-Buying/docs/openapi.yaml))
 - **Approach:** Pure PRD의 비즈니스 조건에서 출발하여 동시성, Lock, Redis, Resilience4j 등 기술 선택지 가이드북([docs/technical_options_and_tradeoffs.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/technical_options_and_tradeoffs.md))을 참조하여 순차 결정
+
 
 
 

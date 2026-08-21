@@ -89,11 +89,16 @@ graph TD
 | **Language & Runtime** | Java | **Java 21 LTS** (`21.0.10+`) | Virtual Thread, 최신 언어 스펙 지원 |
 | **Framework** | Spring Boot | **Spring Boot 4.0.6** (4.x) | Jakarta EE 10+, Spring Framework 7 기반 |
 | **ORM / Data Access** | Spring Data JPA | **Spring Data JPA 4.x** (Hibernate 6/7) | RDB 엔티티 매핑, 비관적/낙관적 락 |
-
 | **Build Tool** | Gradle | **Gradle 8.14** (Wrapper) | Java 21 Toolchain 호환 빌드 도구 |
-| **Main Database** | MySQL | **MySQL 8.0** | 메인 트랜잭션 RDB 저장소 |
+| **Containerization** | Docker & Compose | **Docker Engine 29.x / Compose v5.x** | 인프라 격리 컨테이너 환경 |
+| **Main Database** | MySQL | **MySQL 8.0** (`mysql:8.0`) | 메인 트랜잭션 RDB 저장소 (Docker) |
 | **Local/Test DB** | H2 Database | **H2 2.x** (In-Memory) | 단위/통합 테스트 및 빠른 프로토타이핑 |
-| **In-Memory / Cache** | Redis | **Redis 7.x** | 분산 락(Redisson), 인메모리 고속 재고 차감 |
+| **In-Memory / Cache** | Redis | **Redis 7.x** (`redis:7.2-alpine`) | 분산 락(Redisson), 인메모리 고속 재고 차감 (Docker) |
+| **Distributed Lock Client**| Redisson | **Redisson 3.x** (`redisson-spring-boot-starter`) | Redis Pub/Sub 기반 분산 락 |
+| **Load Testing (HTTP)** | k6 / JMeter | **k6 v0.50+** (`grafana/k6:latest`) | 1,000~2,000 동시 요청 부하 테스트 (Docker) |
+| **Concurrency Testing**| Java Concurrent | **CountDownLatch & ExecutorService** | 멀티스레드 정합성 100% 보장 단위/통합 테스트 |
+| **Observability & Metrics** | Spring Actuator & Prometheus | **Actuator + Micrometer + Prometheus** | HikariCP 커넥션 풀 대기열, TPS, Latency p95 계측 |
 | **API Specification** | OpenAPI / Swagger | **OpenAPI 3.0.3** (`springdoc-openapi 2.6.0`) | REST API 문서화 및 테스트 UI |
-| **Testing Framework** | JUnit 5 / AssertJ | **JUnit Jupiter 5.x** | 멀티스레드 동시성 정합성 및 통합 검증 |
+| **Testing Framework** | JUnit 5 / AssertJ | **JUnit Jupiter 5.x** | 비즈니스 로직 및 통합 검증 |
+
 
