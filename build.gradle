@@ -1,8 +1,9 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.0.0'
+    id 'org.springframework.boot' version '4.0.6'
     id 'io.spring.dependency-management' version '1.1.6'
 }
+
 
 group = 'com.groupbuying'
 version = '0.0.1-SNAPSHOT'

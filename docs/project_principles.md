@@ -87,8 +87,9 @@ graph TD
 | 구분 (Category) | 기술 명칭 (Technology) | 공식 기준 버전 (Immutable Version) | 비고 및 용도 |
 | :--- | :--- | :--- | :--- |
 | **Language & Runtime** | Java | **Java 21 LTS** (`21.0.10+`) | Virtual Thread, 최신 언어 스펙 지원 |
-| **Framework** | Spring Boot | **Spring Boot 4.0.0** (4.x) | Jakarta EE 10+, Spring Framework 7 기반 |
+| **Framework** | Spring Boot | **Spring Boot 4.0.6** (4.x) | Jakarta EE 10+, Spring Framework 7 기반 |
 | **ORM / Data Access** | Spring Data JPA | **Spring Data JPA 4.x** (Hibernate 6/7) | RDB 엔티티 매핑, 비관적/낙관적 락 |
+
 | **Build Tool** | Gradle | **Gradle 8.14** (Wrapper) | Java 21 Toolchain 호환 빌드 도구 |
 | **Main Database** | MySQL | **MySQL 8.0** | 메인 트랜잭션 RDB 저장소 |
 | **Local/Test DB** | H2 Database | **H2 2.x** (In-Memory) | 단위/통합 테스트 및 빠른 프로토타이핑 |
