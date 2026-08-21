@@ -80,10 +80,11 @@
 ## 2026-08-21 18:06:30 KST
 - **Action:** Enforce "Consensus & Verification First Rule" (사전 합의 및 임의 단정 금지 원칙 수립)
 - **Details:**
-  - Established workspace rule `.agents/rules/consensus_verification_rule.md`.
+  - Established workspace rule `.agents/rules/consensus_verification_rule.md` & `.agents/rules/engineering_tone_rules.md`.
   - Updated `docs/project_principles.md` (3대 판단 원칙으로 승격) 및 `brain/current_state.md`.
-  - Stripped unverified framework versions (`3.x`) from current state memory and mandated pre-inquiry questioning (`몇 버전으로 설정할까요?`) for unverified technical decisions before generation.
-- **Tags:** `#rule`, `#consensus_first`, `#pre_inquiry`, `#constitution`
+  - Corrected Spring Boot version to 4.0.0 as agreed with the user specification.
+- **Tags:** `#rule`, `#consensus_first`, `#springboot_4`, `#constitution`
+
 
 
 
