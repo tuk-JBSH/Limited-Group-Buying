@@ -1,0 +1,29 @@
+# Current State
+
+## 📌 Project Overview
+- **Project Name:** 한정수량 공동구매 (Limited Group Buying) - 백엔드 포트폴리오
+- **Goal:** 사전 엔지니어링 답안지(스포일러)를 배제하고, **요구사항 단계적 확장 → 문제 직접 관측 → 기술 선택지 가이드북 기반 최적 대안 결정 & 트러블슈팅** 축적형 기술 포트폴리오 구축.
+- **Current Phase:** Phase 0 - 순수 제품 요구사항 정의서(Pure PRD v1.0), 원칙 헌장(v3.0), 기술 선택지 가이드북 완료 (Next: Phase 1 ERD & Table Schema Design)
+
+## ⚖️ Core Tone & Judgment Principles (에이전트 판단 원칙)
+1. **확률적·조건부 어휘 사용:** 엔지니어링 한계 및 예외 가능성을 인정하며, 단정적 표현 대신 `~할 가능성이 높다`, `~한 상황에서 유효하다`, `~할 위험이 존재한다` 등 엔지니어링 신뢰성을 확보한다.
+2. **기회비용(Trade-off) 명시:** 기술/대안 제시 시 기본적인 장단점과 전제 조건을 함께 서술한다.
+
+## 🏗 System Architecture & Tech Stack (Iterative Strategy)
+- **Language & Framework:** Java 21 / Spring Boot 3.x / Spring Data JPA
+- **Database:** MySQL 8.0, Redis
+- **Approach:** Pure PRD의 비즈니스 조건에서 출발하여 동시성, Lock, Redis, Resilience4j 등 기술 선택지 가이드북([docs/technical_options_and_tradeoffs.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/technical_options_and_tradeoffs.md))을 참조하여 순차 결정
+
+## 🎯 Active Tasks & Milestones
+- [x] Bootstrapping `brain/` directory and memory tracking files
+- [x] Formulate `Portfolio Iterative Principles v3.0` ([docs/project_principles.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/project_principles.md))
+- [x] Formulate `Technical Options & Trade-offs Handbook` ([docs/technical_options_and_tradeoffs.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/technical_options_and_tradeoffs.md))
+- [x] Formulate `Pure Product Requirement Document (Pure PRD v1.0)` ([docs/requirements_v0.1.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/requirements_v0.1.md))
+- [x] **Phase 1:** Domain Modeling & ERD Integration in PRD Section 7 & Terminology Synchronization ([docs/requirements_v0.1.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/requirements_v0.1.md))
+- [x] **Phase 2:** REST API Specification & DTO Design ([docs/api_specification.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/api_specification.md))
+- [ ] **Next Step (Phase 3 Launch - Level 1):** Spring Boot Project Setup & Baseline Implementation (1인당 1개 구매) → 1,000 동시 요청 부하 관측 → [영역 1: 동시성 선택지] 비교 실험 & 선택 후 문서화 (`docs/troubleshooting/level_1.md`)
+
+## ⚠️ Known Issues / Risk Items
+- None (Phase 0, 1, 2 specifications completed)
+
+

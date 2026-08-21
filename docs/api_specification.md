@@ -1,0 +1,520 @@
+# 📡 REST API 규격 및 DTO 명세서 (API Specification v1.0)
+
+> **Document Version:** API Specification v1.0  
+> **Last Updated:** 2026-08-21  
+> **Related Document:** [Pure PRD v1.0 (docs/requirements_v0.1.md)](file:///c:/Users/JSH/Limited-Group-Buying/docs/requirements_v0.1.md)  
+> **Scope:** 클라이언트-서버 간 HTTP 엔드포인트, Request/Response DTO, 상태 코드 및 커스텀 에러 규격 명세  
+
+---
+
+## 1. 공통 규격 및 정책 (Common Conventions)
+
+### 1.1 기본 정보
+* **Base URL:** `/api/v1`
+* **Content-Type:** `application/json; charset=UTF-8`
+* **인증 방식:** `Authorization: Bearer <JWT_TOKEN>` (인증 필요 API 대상)
+
+### 1.2 RESTful URI 리소스 설계 원칙
+* **인증 기반 본인 리소스 조회:** URL 경로에 `/my` 같은 비표준 동사를 배제하고, 표준 컬렉션 URI(`GET /api/v1/orders`)로 요청합니다. 서버는 보안 컨텍스트(JWT)의 `uid`를 확인하여 요청자 본인의 데이터만 필터링합니다.
+* **계층적/관리자 리소스 조회:** 특정 사용자의 서브 리소스를 조회할 때는 부모-자식 관계의 표준 REST 경로(`GET /api/v1/users/{uid}/orders`)를 제공하며, 관리자(`ADMIN`) 또는 해당 권한 소유자만 접근을 허용합니다.
+
+### 1.3 공통 응답 포맷 (Common Response Envelope)
+
+모든 API 응답은 일관된 처리를 위해 공통 Wrapper 포맷을 사용합니다.
+
+#### 성공 응답 (Success Response)
+```json
+{
+  "success": true,
+  "data": { ... },
+  "error": null
+}
+```
+
+#### 실패 응답 (Error Response)
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "OUT_OF_STOCK",
+    "message": "준비된 재고가 모두 소진되었습니다.",
+    "timestamp": "2026-08-21T10:00:05.123456"
+  }
+}
+```
+
+### 1.4 표준 HTTP 상태 코드 매핑
+
+| Status Code | 용도 | 설명 |
+| :--- | :--- | :--- |
+| **200 OK** | 요청 성공 | 조회, 수정, 취소 성공 |
+| **201 Created** | 리소스 생성 성공 | 회원가입, 주문 생성, 결제 승인 완료 |
+| **400 Bad Request** | 유효성 검증 실패 / 정책 위반 | 요청 파라미터 누락, 판매 기간 아님, 구매 한도 초과 등 |
+| **401 Unauthorized** | 인증 실패 | 토큰 미제출 또는 만료/유효하지 않은 토큰 |
+| **403 Forbidden** | 권한 없음 | 일반 사용자의 타인 주문/관리자 전용 API 접근 등 |
+| **404 Not Found** | 리소스 없음 | 대상 상품, 공동구매, 주문 번호가 존재하지 않음 |
+| **409 Conflict** | 동시성 경합 / 리소스 상태 충돌 | 재고 부족(품절), 중복 요청, 이미 확정/취소된 주문 상태 변경 시도 |
+| **500 Internal Server Error** | 서버 내부 오류 | 예상치 못한 시스템 예외 발생 |
+
+---
+
+## 2. 회원 및 판매자 도메인 (Auth & User / Seller API)
+
+### 2.1 [POST] 회원가입 (F-AUTH-01)
+* **Endpoint:** `POST /api/v1/auth/signup`
+* **설명:** 신규 사용자 계정을 생성합니다.
+* **Request Body:**
+```json
+{
+  "email": "buyer1@example.com",
+  "password": "Password123!",
+  "name": "홍길동"
+}
+```
+* **Response (201 Created):**
+```json
+{
+  "success": true,
+  "data": {
+    "uid": 1,
+    "email": "buyer1@example.com",
+    "name": "홍길동",
+    "createdAt": "2026-08-21T09:00:00"
+  },
+  "error": null
+}
+```
+
+### 2.2 [POST] 로그인 (F-AUTH-01)
+* **Endpoint:** `POST /api/v1/auth/login`
+* **설명:** 이메일/비밀번호로 로그인하고 인증 토큰을 발급받습니다.
+* **Request Body:**
+```json
+{
+  "email": "buyer1@example.com",
+  "password": "Password123!"
+}
+```
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "accessToken": "eyJhbGciOiJIUzI1NiIsIn...",
+    "tokenType": "Bearer",
+    "expiresIn": 3600
+  },
+  "error": null
+}
+```
+
+### 2.3 [POST] 판매자 등록
+* **Endpoint:** `POST /api/v1/users/sellers`
+* **설명:** 일반 사용자가 사업자 정보를 등록하여 `SELLER` 역할을 획득합니다 (`USER 1 : 0..1 SELLER`).
+* **Request Body:**
+```json
+{
+  "businessnum": "123-45-67890",
+  "storename": "테크스토어"
+}
+```
+* **Response (201 Created):**
+```json
+{
+  "success": true,
+  "data": {
+    "sid": 1,
+    "uid": 1,
+    "businessnum": "123-45-67890",
+    "storename": "테크스토어"
+  },
+  "error": null
+}
+```
+
+### 2.4 [POST] 배송지 등록
+* **Endpoint:** `POST /api/v1/users/addresses`
+* **Request Body:**
+```json
+{
+  "address": "서울특별시 강남구 테헤란로 123 4층"
+}
+```
+* **Response (201 Created):**
+```json
+{
+  "success": true,
+  "data": {
+    "addressnum": 101,
+    "uid": 1,
+    "address": "서울특별시 강남구 테헤란로 123 4층"
+  },
+  "error": null
+}
+```
+
+### 2.5 [GET] 내 배송지 목록 조회
+* **Endpoint:** `GET /api/v1/users/addresses`
+* **설명:** 인증 토큰의 사용자가 등록한 배송지 목록을 조회합니다.
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "addressnum": 101,
+      "address": "서울특별시 강남구 테헤란로 123 4층"
+    }
+  ],
+  "error": null
+}
+```
+
+---
+
+## 3. 상품 및 공동구매 도메인 (Product & Group Buying API)
+
+### 3.1 [POST] 상품 등록 (F-PROD-01)
+* **Endpoint:** `POST /api/v1/products`
+* **설명:** 판매자가 신규 상품을 등록하고 본인의 취급 상품 목록(`PRODUCT_SELLER`)에 등록합니다.
+* **Request Body:**
+```json
+{
+  "name": "무선 기계식 키보드",
+  "basePrice": 150000,
+  "description": "블루투스 5.0 지원 핫스왑 기계식 키보드"
+}
+```
+* **Response (201 Created):**
+```json
+{
+  "success": true,
+  "data": {
+    "pid": 10,
+    "name": "무선 기계식 키보드",
+    "basePrice": 150000,
+    "description": "블루투스 5.0 지원 핫스왑 기계식 키보드"
+  },
+  "error": null
+}
+```
+
+### 3.2 [POST] 공동구매 개설 (F-GB-01)
+* **Endpoint:** `POST /api/v1/groupbuyings`
+* **설명:** 판매자가 취급 상품에 대해 회차, 한정 수량, 할인가, 오픈/마감 일시를 지정하여 공동구매를 개설합니다.
+* **Request Body:**
+```json
+{
+  "pid": 10,
+  "round": 1,
+  "qtyLimited": 100,
+  "priceGroupbuying": 99000,
+  "discountRate": 34.0,
+  "startAt": "2026-08-21T10:00:00",
+  "endAt": "2026-08-21T18:00:00"
+}
+```
+* **Response (201 Created):**
+```json
+{
+  "success": true,
+  "data": {
+    "gid": 1,
+    "sid": 1,
+    "pid": 10,
+    "round": 1,
+    "qtyLimited": 100,
+    "qtySold": 0,
+    "priceGroupbuying": 99000,
+    "discountRate": 34.0,
+    "startAt": "2026-08-21T10:00:00",
+    "endAt": "2026-08-21T18:00:00",
+    "status": "UPCOMING"
+  },
+  "error": null
+}
+```
+
+### 3.3 [GET] 공동구매 목록 조회 (F-GB-02)
+* **Endpoint:** `GET /api/v1/groupbuyings`
+* **Query Parameters:**
+  * `status`: `UPCOMING` | `ONGOING` | `ENDED` (Optional, 기본값: 전체)
+  * `page`: 페이지 번호 (0-indexed, 기본값: `0`)
+  * `size`: 페이지 크기 (기본값: `20`)
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "content": [
+      {
+        "gid": 1,
+        "round": 1,
+        "product": {
+          "pid": 10,
+          "name": "무선 기계식 키보드",
+          "basePrice": 150000
+        },
+        "storename": "테크스토어",
+        "qtyLimited": 100,
+        "qtySold": 45,
+        "remainingQty": 55,
+        "priceGroupbuying": 99000,
+        "discountRate": 34.0,
+        "startAt": "2026-08-21T10:00:00",
+        "endAt": "2026-08-21T18:00:00",
+        "status": "ONGOING"
+      }
+    ],
+    "pageNumber": 0,
+    "pageSize": 20,
+    "totalElements": 1,
+    "totalPages": 1,
+    "last": true
+  },
+  "error": null
+}
+```
+
+### 3.4 [GET] 공동구매 상세 조회 (F-GB-03)
+* **Endpoint:** `GET /api/v1/groupbuyings/{gid}`
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "gid": 1,
+    "round": 1,
+    "product": {
+      "pid": 10,
+      "name": "무선 기계식 키보드",
+      "basePrice": 150000,
+      "description": "블루투스 5.0 지원 핫스왑 기계식 키보드"
+    },
+    "seller": {
+      "sid": 1,
+      "storename": "테크스토어"
+    },
+    "qtyLimited": 100,
+    "qtySold": 45,
+    "remainingQty": 55,
+    "priceGroupbuying": 99000,
+    "discountRate": 34.0,
+    "startAt": "2026-08-21T10:00:00",
+    "endAt": "2026-08-21T18:00:00",
+    "status": "ONGOING"
+  },
+  "error": null
+}
+```
+
+---
+
+## 4. 주문 도메인 (Order API)
+
+### 4.1 [POST] 주문 생성 및 재고 선차감 요청 (F-ORD-01)
+* **Endpoint:** `POST /api/v1/orders`
+* **설명:** 잔여 재고를 검증하고 재고를 선차감(`qty_sold` 증가)한 후 5분 결제 대기 상태(`ORDER_CREATED`)의 주문을 생성합니다.
+* **Request Body:**
+```json
+{
+  "gid": 1,
+  "qty": 1,
+  "deliveryAddress": "서울특별시 강남구 테헤란로 123 4층"
+}
+```
+* **Response (201 Created):**
+```json
+{
+  "success": true,
+  "data": {
+    "oid": 10001,
+    "gid": 1,
+    "uid": 1,
+    "deliveryAddress": "서울특별시 강남구 테헤란로 123 4층",
+    "qty": 1,
+    "unitPrice": 99000,
+    "totalAmount": 99000,
+    "orderStatus": "ORDER_CREATED",
+    "createdAt": "2026-08-21T10:05:00",
+    "expiresAt": "2026-08-21T10:10:00"
+  },
+  "error": null
+}
+```
+
+### 4.2 [GET] 내 주문 목록 조회 (F-ORD-02)
+* **Endpoint:** `GET /api/v1/orders`
+* **설명:** **인증된 사용자 본인**의 주문 목록을 조회합니다. URL에 `uid`를 노출하지 않고, 서버에서 JWT 인증 토큰의 `uid`를 추출하여 해당 사용자의 주문 목록만 안전하게 반환합니다.
+* **Query Parameters:**
+  * `page`: 페이지 번호 (기본값: `0`)
+  * `size`: 페이지 크기 (기본값: `20`)
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "content": [
+      {
+        "oid": 10001,
+        "gid": 1,
+        "productName": "무선 기계식 키보드",
+        "qty": 1,
+        "totalAmount": 99000,
+        "orderStatus": "ORDER_CREATED",
+        "createdAt": "2026-08-21T10:05:00",
+        "expiresAt": "2026-08-21T10:10:00"
+      }
+    ],
+    "pageNumber": 0,
+    "pageSize": 20,
+    "totalElements": 1,
+    "totalPages": 1,
+    "last": true
+  },
+  "error": null
+}
+```
+
+### 4.3 [GET] 특정 사용자 주문 목록 조회 (관리자/CS용)
+* **Endpoint:** `GET /api/v1/users/{uid}/orders`
+* **설명:** 관리자(`ADMIN`) 권한으로 특정 회원(`uid`)의 전체 주문 내역을 조회합니다. 일반 사용자가 타인의 `uid`로 접근할 경우 `403 Forbidden`을 반환합니다.
+* **Query Parameters:** `page`, `size`
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "content": [
+      {
+        "oid": 10001,
+        "gid": 1,
+        "uid": 1,
+        "productName": "무선 기계식 키보드",
+        "qty": 1,
+        "totalAmount": 99000,
+        "orderStatus": "ORDER_CREATED",
+        "createdAt": "2026-08-21T10:05:00",
+        "expiresAt": "2026-08-21T10:10:00"
+      }
+    ],
+    "pageNumber": 0,
+    "pageSize": 20,
+    "totalElements": 1,
+    "totalPages": 1,
+    "last": true
+  },
+  "error": null
+}
+```
+
+### 4.4 [GET] 주문 상세 조회
+* **Endpoint:** `GET /api/v1/orders/{oid}`
+* **설명:** 단건 주문의 상세 정보를 조회합니다. 본인 주문이 아니거나 관리자 권한이 없으면 접근이 거부됩니다.
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "oid": 10001,
+    "gid": 1,
+    "product": {
+      "pid": 10,
+      "name": "무선 기계식 키보드"
+    },
+    "deliveryAddress": "서울특별시 강남구 테헤란로 123 4층",
+    "qty": 1,
+    "totalAmount": 99000,
+    "orderStatus": "ORDER_CREATED",
+    "createdAt": "2026-08-21T10:05:00",
+    "expiresAt": "2026-08-21T10:10:00"
+  },
+  "error": null
+}
+```
+
+### 4.5 [POST] 주문 취소 (사용자 직접 취소 / F-ORD-03)
+* **Endpoint:** `POST /api/v1/orders/{oid}/cancel`
+* **설명:** 결제 이전 상태(`ORDER_CREATED`)의 주문을 취소하고 선차감된 재고를 즉시 복구(`qty_sold` 차감)합니다.
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "oid": 10001,
+    "orderStatus": "CANCELLED",
+    "cancelledAt": "2026-08-21T10:07:30"
+  },
+  "error": null
+}
+```
+
+---
+
+## 5. 결제 도메인 (Payment API)
+
+### 5.1 [POST] 결제 승인 요청 (F-PAY-01)
+* **Endpoint:** `POST /api/v1/payments/request`
+* **설명:** 외부 PG사에 결제 승인을 요청하고, 성공 시 주문 상태를 `PAYMENT_COMPLETED`로 확정합니다.
+* **Request Body:**
+```json
+{
+  "oid": 10001,
+  "amount": 99000,
+  "pgProvider": "TOSS_PAYMENTS"
+}
+```
+* **Response (200 OK - 결제 성공):**
+```json
+{
+  "success": true,
+  "data": {
+    "paymentId": 5001,
+    "oid": 10001,
+    "amount": 99000,
+    "pg": "TOSS_PAYMENTS",
+    "status": "SUCCESS",
+    "txid": 9876543210123,
+    "requestedAt": "2026-08-21T10:06:10",
+    "approvedAt": "2026-08-21T10:06:12"
+  },
+  "error": null
+}
+```
+
+### 5.2 [GET] 결제 내역 상세 조회
+* **Endpoint:** `GET /api/v1/payments/{paymentId}`
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "paymentId": 5001,
+    "oid": 10001,
+    "amount": 99000,
+    "pg": "TOSS_PAYMENTS",
+    "status": "SUCCESS",
+    "txid": 9876543210123,
+    "requestedAt": "2026-08-21T10:06:10",
+    "approvedAt": "2026-08-21T10:06:12"
+  },
+  "error": null
+}
+```
+
+---
+
+## 6. 비즈니스 에러 코드 정의 (Custom Business Error Codes)
+
+| HTTP Status | 에러 코드 (code) | 기본 메시지 | 발생 원인 및 비즈니스 상황 |
+| :--- | :--- | :--- | :--- |
+| **409 Conflict** | `OUT_OF_STOCK` | "준비된 재고가 모두 소진되었습니다." | 주문 요청 수량 > 잔여 재고 (`qty_limited - qty_sold`) |
+| **400 Bad Request** | `INVALID_PERIOD` | "현재 공동구매 판매 기간이 아닙니다." | 오픈 이전(`start_at` 미도달) 또는 마감(`end_at` 경과) 시 주문 |
+| **400 Bad Request** | `EXCEEDED_MAX_QUANTITY` | "1인당 최대 구매 가능 수량을 초과했습니다." | 인당 구매 제한 수량 초과 주문 |
+| **400 Bad Request** | `ORDER_EXPIRED` | "결제 시간이 초과되어 주문이 취소되었습니다." | 결제 요청 시 주문 유효시간(`expires_at`) 만료됨 |
+| **409 Conflict** | `ALREADY_PROCESSED_ORDER`| "이미 완료되었거나 취소된 주문입니다." | 상태 불변성 위반 (이미 `PAYMENT_COMPLETED` 또는 `CANCELLED`된 주문에 재요청) |
+| **400 Bad Request** | `PAYMENT_AMOUNT_MISMATCH`| "주문 금액과 결제 요청 금액이 일치하지 않습니다." | 주문 `totalAmount`와 결제 `amount` 불일치 |
+| **502 Bad Gateway** | `PG_SERVICE_UNAVAILABLE` | "결제 대행사 응답 지연으로 결제에 실패했습니다." | 외부 PG 통신 실패 또는 타임아웃 |
+| **404 Not Found** | `RESOURCE_NOT_FOUND` | "요청하신 리소스를 찾을 수 없습니다." | 존재하지 않는 `gid`, `oid`, `pid` 조회 |
+| **403 Forbidden** | `FORBIDDEN_ACCESS` | "해당 리소스에 접근할 권한이 없습니다." | 타인의 주문 조회 시도 또는 판매자/관리자 전용 API 무단 접근 |
