@@ -107,6 +107,14 @@
   - Added dedicated '0순위' Architecture & Constraint Review checklist (Entity/DB constraints, DAO/DTO separation, business lifecycle invariants) prior to STEP 1 execution.
 - **Tags:** `#session_handover`, `#milestone_summary`, `#architecture_review`, `#todo`, `#phase3_ready`
 
+## 2026-08-21 18:32:30 KST
+- **Action:** Create `session-bootstrap` Skill for Automated Session Initialization & Handover
+- **Details:**
+  - Created `.agents/skills/session-bootstrap/SKILL.md` and `.agent/skills/session-bootstrap/SKILL.md`.
+  - Automated 4-step sequence: 1) Load `brain/current_state.md`, 2) Load history logs, 3) Verify docs alignment (`project_principles.md`, `requirements_v0.1.md`, `api_specification.md`), 4) Automatically resume highest-priority active TODO (0순위 검토 ➡️ STEP 1 로직).
+- **Tags:** `#skill`, `#session_bootstrap`, `#automation`, `#context_sync`
+
+
 
 
 
