@@ -77,3 +77,22 @@ graph TD
 2. **선택지 발굴:** `technical_options_and_tradeoffs.md` 가이드북에서 적용 가능한 Option A, B, C 발굴.
 3. **트레이드오프 비교:** 각 Option의 장점과 단점, 딜레마(예: DB 부하 vs Redis 메모리 의존성) 비교 분석.
 4. **최종 선택 및 검증:** 선택한 기술을 적용하고 전후 지표를 기록하여 포트폴리오 트러블슈팅 문서 작성.
+
+---
+
+## 4. 공식 기준 기술 스택 및 불변 버전 명세 (Immutable Tech Stack & Versions)
+
+본 프로젝트의 모든 구현, 빌드, 트러블슈팅 및 포트폴리오 자산화는 **아래에 명시된 공식 기준 버전(Base Version)을 절대적인 기준으로 고정하여 진행**합니다.
+
+| 구분 (Category) | 기술 명칭 (Technology) | 공식 기준 버전 (Immutable Version) | 비고 및 용도 |
+| :--- | :--- | :--- | :--- |
+| **Language & Runtime** | Java | **Java 21 LTS** (`21.0.10+`) | Virtual Thread, 최신 언어 스펙 지원 |
+| **Framework** | Spring Boot | **Spring Boot 4.0.0** (4.x) | Jakarta EE 10+, Spring Framework 7 기반 |
+| **ORM / Data Access** | Spring Data JPA | **Spring Data JPA 4.x** (Hibernate 6/7) | RDB 엔티티 매핑, 비관적/낙관적 락 |
+| **Build Tool** | Gradle | **Gradle 8.14** (Wrapper) | Java 21 Toolchain 호환 빌드 도구 |
+| **Main Database** | MySQL | **MySQL 8.0** | 메인 트랜잭션 RDB 저장소 |
+| **Local/Test DB** | H2 Database | **H2 2.x** (In-Memory) | 단위/통합 테스트 및 빠른 프로토타이핑 |
+| **In-Memory / Cache** | Redis | **Redis 7.x** | 분산 락(Redisson), 인메모리 고속 재고 차감 |
+| **API Specification** | OpenAPI / Swagger | **OpenAPI 3.0.3** (`springdoc-openapi 2.6.0`) | REST API 문서화 및 테스트 UI |
+| **Testing Framework** | JUnit 5 / AssertJ | **JUnit Jupiter 5.x** | 멀티스레드 동시성 정합성 및 통합 검증 |
+

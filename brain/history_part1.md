@@ -85,6 +85,14 @@
   - Corrected Spring Boot version to 4.0.0 as agreed with the user specification.
 - **Tags:** `#rule`, `#consensus_first`, `#springboot_4`, `#constitution`
 
+## 2026-08-21 18:18:15 KST
+- **Action:** Enshrine Immutable Base Tech Stack & Version Specifications into Docs
+- **Details:**
+  - Added Section 4 "공식 기준 기술 스택 및 불변 버전 명세" to `docs/project_principles.md` with explicit versions: Java 21 LTS, Spring Boot 4.0.0, Spring Data JPA 4.x, Gradle 8.14, MySQL 8.0, Redis 7.x, OpenAPI 3.0.3, JUnit 5.
+  - Linked baseline platform reference in `docs/technical_options_and_tradeoffs.md`.
+- **Tags:** `#docs`, `#immutable_versions`, `#tech_stack`, `#project_constitution`
+
+
 
 
 

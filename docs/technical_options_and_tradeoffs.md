@@ -10,6 +10,10 @@
 
 본 문서는 프로젝트 진행 중 실제 부하나 동시성 제약 조건이 강화되는 **선택의 시점(Decision Point)**이 도달했을 때, **어떤 기술적 대안(Option)들이 존재하고 각각의 장단점(Trade-off)과 고려할 딜레마가 무엇인지**를 참조하기 위한 기술 도감입니다.
 
+> [!NOTE]
+> **불변의 기준 기술 스택 (Platform Baseline):**  
+> 본 가이드북의 모든 기술 대안은 **[프로젝트 헌장 4장 (docs/project_principles.md)](file:///c:/Users/JSH/Limited-Group-Buying/docs/project_principles.md#L80-L98)**에 정의된 불변의 기준 스택(**Java 21 LTS, Spring Boot 4.0.0, Spring Data JPA, Gradle 8.14, MySQL 8.0, Redis 7.x**) 위에서 작동 및 비교 검증됩니다.
+
 ```text
 ❌ 스포일러 방식 (지양):
    "Cycle 1에서는 초과 판매가 터질 것이므로 Pessimistic Lock을 적용해서 해결한다."
@@ -19,6 +23,7 @@
     이 문제를 해결하기 위해 가이드북의 [도메인 이슈 1: 동시성 제어 선택지] 중 
     Option A(Pessimistic)와 Option B(Optimistic)를 비교 실험하여 어떤 것이 적합한지 결정하자."
 ```
+
 
 ---
 
