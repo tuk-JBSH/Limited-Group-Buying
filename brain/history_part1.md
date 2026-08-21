@@ -70,5 +70,22 @@
   - Generated complete OpenAPI 3.0 / Swagger specification in `docs/openapi.yaml`.
 - **Tags:** `#api_spec`, `#dto_design`, `#phase2`, `#restful_design`, `#openapi_swagger`
 
+## 2026-08-21 17:53:20 KST
+- **Action:** Initialize Git Repository & Create Root Commit
+- **Details:**
+  - Created standard `.gitignore` for Java/Gradle/IntelliJ.
+  - Initialized Git repository and created root commit (`docs: establish project constitution, pure PRD, ERD, API spec, and OpenAPI 3.0`).
+- **Tags:** `#git`, `#init`, `#commit`, `#milestone`
+
+## 2026-08-21 18:06:30 KST
+- **Action:** Enforce "Consensus & Verification First Rule" (사전 합의 및 임의 단정 금지 원칙 수립)
+- **Details:**
+  - Established workspace rule `.agents/rules/consensus_verification_rule.md`.
+  - Updated `docs/project_principles.md` (3대 판단 원칙으로 승격) 및 `brain/current_state.md`.
+  - Stripped unverified framework versions (`3.x`) from current state memory and mandated pre-inquiry questioning (`몇 버전으로 설정할까요?`) for unverified technical decisions before generation.
+- **Tags:** `#rule`, `#consensus_first`, `#pre_inquiry`, `#constitution`
+
+
+
 
 

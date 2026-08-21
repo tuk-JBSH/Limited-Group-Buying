@@ -8,11 +8,14 @@
 ## ⚖️ Core Tone & Judgment Principles (에이전트 판단 원칙)
 1. **확률적·조건부 어휘 사용:** 엔지니어링 한계 및 예외 가능성을 인정하며, 단정적 표현 대신 `~할 가능성이 높다`, `~한 상황에서 유효하다`, `~할 위험이 존재한다` 등 엔지니어링 신뢰성을 확보한다.
 2. **기회비용(Trade-off) 명시:** 기술/대안 제시 시 기본적인 장단점과 전제 조건을 함께 서술한다.
+3. **문서 및 합의 기반 사전 검증 (Consensus & Verification First):** 공식 문서 및 이전 대화에서 명시적으로 합의되지 않은 스택이나 버전(예: Spring Boot 특정 버전 등)을 임의로 단정/가정하지 않으며, 출력 토큰 생성 전 반드시 사전 열린 질문(`몇 버전으로 설정할까요?`)을 통해 사용자 합의를 도출한 후 진행한다.
 
 ## 🏗 System Architecture & Tech Stack (Iterative Strategy)
-- **Language & Framework:** Java 21 / Spring Boot 3.x / Spring Data JPA
+- **Language & Runtime:** Java 21 (확인됨)
+- **Framework & Libraries:** Spring Boot (구체적 버전: 사용자 확인/합의 대기), Spring Data JPA
 - **Database:** MySQL 8.0, Redis
 - **Approach:** Pure PRD의 비즈니스 조건에서 출발하여 동시성, Lock, Redis, Resilience4j 등 기술 선택지 가이드북([docs/technical_options_and_tradeoffs.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/technical_options_and_tradeoffs.md))을 참조하여 순차 결정
+
 
 ## 🎯 Active Tasks & Milestones
 - [x] Bootstrapping `brain/` directory and memory tracking files
