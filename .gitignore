@@ -24,3 +24,5 @@ Desktop.ini
 *.log
 *.tmp
 /scratch/
+
+.env

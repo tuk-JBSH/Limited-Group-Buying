@@ -27,10 +27,10 @@ graph TD
 * 직전 세션에서 완료된 마지막 커밋과 작업 히스토리 로그의 컨텍스트를 파악합니다.
 
 ### [Step 3] `docs/` 핵심 문서 기준선 확인
-* **[docs/project_principles.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/project_principles.md):** 4장 불변 기준 스택 (Java 21 LTS, Spring Boot 4.0.6, MySQL 8.0, Redis 7.x, Docker) 및 엔지니어링 판단 3대 원칙 숙지.
-* **[docs/requirements_v0.1.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/requirements_v0.1.md):** 7장 ERD 및 데이터 사전 확인.
-* **[docs/api_specification.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/api_specification.md):** REST API 명세 및 DTO 규격 확인.
-* **[docs/technical_options_and_tradeoffs.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/technical_options_and_tradeoffs.md):** 기술 선택지 도감 확인.
+* **[docs/project_principles.md](../../../docs/project_principles.md):** 4장 불변 기준 스택 (Java 21 LTS, Spring Boot 4.0.6, MySQL 8.0, Redis 7.x, Docker) 및 엔지니어링 판단 3대 원칙 숙지.
+* **[docs/requirements_v0.1.md](../../../docs/requirements_v0.1.md):** 7장 ERD 및 데이터 사전 확인.
+* **[docs/api_specification.md](../../../docs/api_specification.md):** REST API 명세 및 DTO 규격 확인.
+* **[docs/technical_options_and_tradeoffs.md](../../../docs/technical_options_and_tradeoffs.md):** 기술 선택지 도감 확인.
 
 ### [Step 4] 최우선 TODO 작업 즉시 개시
 * `brain/current_state.md`의 `## 🚀 Next Actionable TODOs`에서 가장 상위에 있는 미완료 태스크(예: `0순위 아키텍처/제약조건 검토` ➡️ `1순위 STEP 1 비관적 락 서비스 구현`)를 식별하고, 사용자에게 현재 상태를 1~2줄로 브리핑한 후 곧바로 해당 작업을 시작합니다.

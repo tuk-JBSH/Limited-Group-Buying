@@ -12,7 +12,7 @@
 
 > [!NOTE]
 > **불변의 기준 기술 스택 (Platform Baseline):**  
-> 본 가이드북의 모든 기술 대안은 **[프로젝트 헌장 4장 (docs/project_principles.md)](file:///c:/Users/JSH/Limited-Group-Buying/docs/project_principles.md#L80-L98)**에 정의된 불변의 기준 스택(**Java 21 LTS, Spring Boot 4.0.0, Spring Data JPA, Gradle 8.14, MySQL 8.0, Redis 7.x**) 위에서 작동 및 비교 검증됩니다.
+> 본 가이드북의 모든 기술 대안은 **[프로젝트 헌장 4장 (docs/project_principles.md)](../docs/project_principles.md#L80-L98)**에 정의된 불변의 기준 스택(**Java 21 LTS, Spring Boot 4.0.0, Spring Data JPA, Gradle 8.14, MySQL 8.0, Redis 7.x**) 위에서 작동 및 비교 검증됩니다.
 
 ```text
 ❌ 스포일러 방식 (지양):

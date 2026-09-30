@@ -16,7 +16,7 @@
 
 
 본 프로젝트는 미리 답을 예측해두거나 스포일러성 스택을 다 달아놓고 시작하는 CRUD 개발이 아닙니다.  
-요구사항과 부하를 점차 높여가며 실제 장애/병목을 목격했을 때, **[기술 선택지 및 트레이드오프 가이드북](file:///c:/Users/JSH/Limited-Group-Buying/docs/technical_options_and_tradeoffs.md)**을 참조하여 **가장 적절한 기술 대안(Option)을 선택하고 장단점을 비교 검증하는 포트폴리오**입니다.
+요구사항과 부하를 점차 높여가며 실제 장애/병목을 목격했을 때, **[기술 선택지 및 트레이드오프 가이드북](../docs/technical_options_and_tradeoffs.md)**을 참조하여 **가장 적절한 기술 대안(Option)을 선택하고 장단점을 비교 검증하는 포트폴리오**입니다.
 
 ```text
 ❌ 미리 답을 적어두는 스포일러 방식 (지양):
@@ -33,7 +33,7 @@
 1. **사전 결과 예측(스포일러) 금지 (No Outcome Pre-Definition):**
    * 무슨 문제가 터질 것이라고 미리 정의해 두는 답안지식 접근을 금지합니다. 문제가 실제 수치와 로그로 터지는 순간에 비로소 기술 선택의 필요성을 정의합니다.
 2. **기술 선택지 & 트레이드오프 뱅크 활용 (Options Matrix Utilization):**
-   * 선택의 시점이 도달했을 때 **[docs/technical_options_and_tradeoffs.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/technical_options_and_tradeoffs.md)**에 미리 정리된 기술 선택지(Option A, B, C...)의 장단점과 딜레마를 비교 분석한 후 기술을 도입합니다.
+   * 선택의 시점이 도달했을 때 **[docs/technical_options_and_tradeoffs.md](../docs/technical_options_and_tradeoffs.md)**에 미리 정리된 기술 선택지(Option A, B, C...)의 장단점과 딜레마를 비교 분석한 후 기술을 도입합니다.
 3. **요구사항 단계적 확장 루프 (Iterative Requirements Escalation):**
    * 낮은 요구사항(예: 1인당 1개 구매)에서 문제를 해결하면, 요구사항 난이도(예: 1인당 N개 구매, Multi-WAS 환경, 타임딜 캐시 만료 등)를 한 단계 높여 새로운 기술적 선택 지점에 도달합니다.
 4. **절차 중심의 순차적 조립 (Procedure-First Development):**
@@ -54,7 +54,7 @@ graph TD
 ### 상세 단계 설명
 
 * **Phase 0 (요구사항 정의 & 원칙 헌장 수립) [완료]:**
-  - 비즈니스 요구사항([requirements_v0.1.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/requirements_v0.1.md)), 개발 원칙 헌장([project_principles.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/project_principles.md)), 기술 선택지 가이드북([technical_options_and_tradeoffs.md](file:///c:/Users/JSH/Limited-Group-Buying/docs/technical_options_and_tradeoffs.md)) 확립.
+  - 비즈니스 요구사항([requirements_v0.1.md](../docs/requirements_v0.1.md)), 개발 원칙 헌장([project_principles.md](../docs/project_principles.md)), 기술 선택지 가이드북([technical_options_and_tradeoffs.md](../docs/technical_options_and_tradeoffs.md)) 확립.
 * **Phase 1 (도메인 분석 & ERD / DB 테이블 상세 설계) [다음 진행]:**
   - 엔티티 모델링, PK/FK 전략, DB Level Unique Constraints, Mermaid ERD 작성 (`docs/erd_and_table_design.md`).
 * **Phase 2 (REST API 스펙 & DTO 명세 설계):**
@@ -98,7 +98,7 @@ graph TD
 | **Load Testing (HTTP)** | k6 / JMeter | **k6 v0.50+** (`grafana/k6:latest`) | 1,000~2,000 동시 요청 부하 테스트 (Docker) |
 | **Concurrency Testing**| Java Concurrent | **CountDownLatch & ExecutorService** | 멀티스레드 정합성 100% 보장 단위/통합 테스트 |
 | **Observability & Metrics** | Spring Actuator & Prometheus | **Actuator + Micrometer + Prometheus** | HikariCP 커넥션 풀 대기열, TPS, Latency p95 계측 |
-| **API Specification** | OpenAPI / Swagger | **OpenAPI 3.0.3** (`springdoc-openapi 2.6.0`) | REST API 문서화 및 테스트 UI |
+| **API Specification** | OpenAPI / Swagger | **OpenAPI 3.0.3** (`springdoc-openapi 3.1.1`) | REST API 문서화 및 테스트 UI |
 | **Testing Framework** | JUnit 5 / AssertJ | **JUnit Jupiter 5.x** | 비즈니스 로직 및 통합 검증 |
 
 

@@ -2,7 +2,7 @@
 
 > **Document Version:** API Specification v1.0  
 > **Last Updated:** 2026-08-21  
-> **Related Document:** [Pure PRD v1.0 (docs/requirements_v0.1.md)](file:///c:/Users/JSH/Limited-Group-Buying/docs/requirements_v0.1.md)  
+> **Related Document:** [Pure PRD v1.0 (docs/requirements_v0.1.md)](../docs/requirements_v0.1.md)  
 > **Scope:** 클라이언트-서버 간 HTTP 엔드포인트, Request/Response DTO, 상태 코드 및 커스텀 에러 규격 명세  
 
 ---
