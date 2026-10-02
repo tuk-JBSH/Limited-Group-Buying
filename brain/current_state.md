@@ -1,7 +1,7 @@
 # Current State
 
 ## 📌 Project Overview
-- **Project Name:** 한정수량 공동구매 (Limited Group Buying) - 백엔드 포트폴리오
+- **Project Name:** 한정수량 공동구매 (Limited Group Buying) - 백엔드 포트폴리오 (도메인: 한정판 음반·아티스트 굿즈, 2026-09-30 결정)
 - **Goal:** 사전 엔지니어링 답안지(스포일러)를 배제하고, **요구사항 단계적 확장 → 문제 직접 관측 → 기술 선택지 가이드북 기반 최적 대안 결정 & 트러블슈팅** 축적형 기술 포트폴리오 구축.
 - **Current Phase:** Phase 3 재시작 (2026-09-22, 기존 엔티티/레포지토리 전량 삭제 후 재작성 중 — 사유는 하단 Architecture Decisions Log 참고)
 
@@ -44,8 +44,9 @@
 
 ## 🗂 Architecture Decisions Log (2026-09-22)
 
-- **패키지 구조:** 계층형(`entity/`, `service/`, `controller/` 최상위) vs 패키지-바이-피처(`domain/order/`, `domain/payment/`... 각 도메인 내부에 계층) vs 풀 DDD 검토 → **패키지-바이-피처 채택**. 사유: 계층형은 포폴 평가자에게 익숙하지만 도메인이 늘수록 관련 없는 파일들이 한 폴더에 섞임. 풀 DDD(애그리거트/값객체/도메인이벤트)는 신입 포폴 기준 오적용 리스크(용어만 쓰고 원칙은 못 지키는 경우 감점)가 커서 보류. 절충안으로 `domain/{기능}/` 안에 Controller/Service/Repository/Entity/DTO를 함께 두고, 공통 코드(응답, 예외, 보안, 설정)는 `global/`에 두는 국내 실무 최다 형태로 확정(2026-09-30).
+- **패키지 구조:** 계층형(`entity/`, `service/`, `controller/` 최상위) vs 패키지-바이-피처(`domain/order/`, `domain/payment/`... 각 도메인 내부에 계층) vs 풀 DDD 검토 → **패키지-바이-피처 채택**. 사유: 계층형은 포폴 평가자에게 익숙하지만 도메인이 늘수록 관련 없는 파일들이 한 폴더에 섞임. 풀 DDD(애그리거트/값객체/도메인이벤트)는 신입 포폴 기준 오적용 리스크가 커서 보류. `domain/{기능}/` 안에 Controller/Service/Repository/Entity/DTO를 함께 두고, 공통 코드는 `common/`(도메인 비의존: `response/`, `exception/`에 ErrorCode·BusinessException·GlobalExceptionHandler)과 `global/`(Spring 설정·인프라: `config/`, `security/`)로 나눈다(2026-09-30 확정).
 - **`application.yml` 프로필 분리:** 방식 A(`application-{profile}.yml` + `spring.profiles.active`)와 방식 B(`src/test/resources`의 클래스패스 우선순위로 테스트 시 자동 오버라이드) 중 **현재는 방식 B 채택** — `local`/`test` 두 환경뿐이라 방식 B가 더 단순함. **`prod` 배포 환경이 실제로 생기는 시점에 방식 A로 전환할 것** (환경 3개 이상부터는 프로필 파일 분리가 명확함).
+- **도메인 스킨 변경 (2026-09-30):** 한정판 음반·아티스트 굿즈 공동구매로 설정. 핵심 로직은 동일. 엔티티 이름은 범용 유지(`Product` 등)하고 `Product.category`(`ALBUM`/`GOODS`)만 추가, 문서 예시(PRD·API 명세·OpenAPI)만 갱신. 스트리밍·Kafka 등 확장은 S7 이후 선택 항목(기한은 유연). `docs/ERD.pdf`는 `category` 미반영 — Mermaid ERD(requirements §7)가 기준.
 - **DB 호스트 포트 분리 (2026-09-30):** 로컬 MySQL과 충돌 → 컨테이너 내부 포트(3306)는 유지하고 호스트 매핑만 `3307`로 변경. `docker-compose.yml`은 `${MYSQL_PORT:-3307}:3306`, `application.yml`은 `${MYSQL_PORT:3307}`로 환경변수화. `.env`는 gitignore, `.env.example`만 커밋. Redis(6379)는 충돌이 없어 유지, 사용 시점에 동일 방식 적용 예정.
 - **`ddl-auto` 정책:** 현재는 `update`로 빠르게 개발. **Flyway 도입 시점에 `validate`로 전환 + 그 시점 스키마를 `V1__init.sql`로 스냅샷 예정.** `ddl-auto`는 DDL(스키마)만 제어하며 DML(INSERT 등 데이터)과는 무관 — Flyway와 병행 시 `update`를 쓰면 안 되는 이유는 "중복 삽입 방지"가 아니라 스키마 소유권이 Flyway/Hibernate 둘로 나뉘어 환경별 스키마가 재현 불가능하게 틀어질 수 있기 때문.
 
@@ -59,6 +60,7 @@
 기능 하나를 **Entity → Repository → Service → Controller → 테스트**까지 관통해 끝내고 다음 기능으로 넘어간다. (엔티티 일괄 작성 방식 폐기 — 피드백이 늦고 happy-path 우선 원칙과 어긋남)
 
 **슬라이스 1개의 공통 절차 (매번 동일)**
+0. **슬라이스 시작 전:** Known Issues의 미결 문서 이슈 중 이번 슬라이스에 해당하는 것을 결정하고 명세·ERD·openapi에 먼저 반영(결정 내용은 문서에 기록)
 1. 요구사항 읽기 → 이 기능이 *무엇*을 해야 하는지 한 문장으로 말해보기
 2. ERD/데이터 사전 확인 → Entity 필드·제약조건 작성
 3. API 명세 확인 → Request/Response DTO, URL, 상태코드 작성
@@ -69,56 +71,60 @@
 **문서 매핑 (슬라이스별 참조 위치)**
 | 슬라이스 | 요구사항 ([requirements_v0.1.md](../docs/requirements_v0.1.md)) | API 명세 ([api_specification.md](../docs/api_specification.md)) | 코드 위치 |
 |---|---|---|---|
-| S0 공통 | §4 비기능 | §1.3 응답 포맷, §1.4 상태코드, §6 에러코드 | `global/response`, `global/exception` |
-| S1 User | §2.1, §7.2 User | §2.1 회원가입 | `domain/user` |
-| S2 Address | §2.1, §7.2 Address | §2.4~2.5 | `domain/address` |
-| S3 Seller·Product | §2.1~2.2, §7.2 | §2.3, §3.1 | `domain/seller`, `domain/product` |
-| S4 GroupBuying | §2.2, §5.1 상태 머신 | §3.2~3.4 | `domain/groupbuying` |
-| S5 Order | §2.3, §5.2, §6 예외 | §4.1~4.5 | `domain/order` |
-| S6 Payment | §2.4, §5.2 | §5.1~5.2 | `domain/payment` |
-| S7 동시성 | §4.1 정합성 목표 | — | `docs/troubleshooting/level_1.md` (참고: `technical_verification_goals.md`, `technical_options_and_tradeoffs.md`) |
-| S8 보안 | §2.1 | §2.2 로그인 | `global/security` |
+| S0 공통 | §4 비기능 | §1.3 응답 포맷, §1.4 상태코드, §6 에러코드 | `common/response`, `common/exception` |
+| S1 User·회원가입 | §2.1, §7.2 User | §2.1 회원가입 | `domain/user`, `global/config` |
+| S2 로그인·JWT | §2.1 | §1.1 인증, §2.2 로그인 | `global/security` |
+| S3 Address | §2.1, §7.2 Address | §2.4~2.5 | `domain/address` |
+| S4 Seller·Product | §2.1~2.2, §7.2 | §2.3, §3.1 | `domain/seller`, `domain/product` |
+| S5 GroupBuying | §2.2, §5.1 상태 머신 | §3.2~3.4 | `domain/groupbuying` |
+| S6 Order | §2.3, §5.2, §6 예외 | §4.1~4.5 | `domain/order` |
+| S7 Payment | §2.4, §5.2 | §5.1~5.2 | `domain/payment` |
+| S8 동시성 | §4.1 정합성 목표 | — | `docs/troubleshooting/level_1.md` (참고: `technical_verification_goals.md`, `technical_options_and_tradeoffs.md`) |
+
+> **인증 방침 (2026-09-30):** 임시 인증(`X-User-Id`)은 쓰지 않는다. S1에서 Security 기본 설정을 먼저 하고, S2 이후 모든 인증 API는 JWT의 `uid`를 사용한다.
 
 ### S0. 공통 인프라 (앱이 뜨고 에러가 규격대로 나가는 상태)
 - [x] `application.yml`(MySQL) / `src/test/resources/application.yml`(H2) 분리 (방식 B)
 - [x] `docker compose up -d mysql` 기동 확인 (2026-09-30, 호스트 포트 3307)
-- [ ] `global/response/ApiResponse.java`, `ErrorDetail.java`
-- [ ] `global/exception/BusinessException.java`(추상) + `GlobalExceptionHandler.java`
-- [ ] 앱 `bootRun` ↔ DB 연결 확인 (선행: 컴파일 에러를 내는 `domain/order/CreateOrderRequest.java`는 S5 작업 전까지 이동/삭제 — 사용자 판단) + `springdoc-openapi 3.1.1`이 Boot 4.0.6과 호환되는지 함께 확인
+- [x] `common/response/ApiResponse.java`, `ErrorDetail.java`
+- [x] `common/exception/ErrorCode.java`(enum) + `BusinessException`(추상) + `GlobalExceptionHandler`
+- [x] 앱 `bootRun` ↔ DB 연결 확인 (2026-09-30) — Hikari 연결, Tomcat 8080, `/swagger-ui.html`·`/api-docs` 응답, springdoc 3.1.1 호환
 
-### S1. User — 회원가입 (첫 관통 연습, 관계 없음)
-- [ ] `User` 엔티티 (`uid`, `email`(unique), `password`, `name`, `createdAt`) + `UserRepository`(`existsByEmail`)
-- [ ] `SignUpRequest`/`SignUpResponse` DTO, `UserService.signUp`, `UserController` `POST /api/v1/users` (비밀번호 암호화는 S8 이전까지 임시 처리, 명시적으로 기록)
-- [ ] 테스트 + 이메일 중복 예외는 이 슬라이스에서 처음 도입 (첫 `BusinessException` 구현체)
+### S1. User·회원가입 + Security 기본 설정 (첫 관통 연습)
+- [ ] `ErrorCode`에 `DUPLICATE_EMAIL`(409), `INVALID_CREDENTIALS`(401) 추가 (명세 §6과 문구 일치)
+- [ ] `build.gradle`에 `spring-boot-starter-security` 추가, `global/config/SecurityConfig`(`/api/v1/auth/**`·swagger·`/api-docs` 허용, 나머지 인증 필요, CSRF 비활성, 세션 STATELESS) + `PasswordEncoder`(BCrypt) 빈
+- [ ] `User` 엔티티 (`uid`, `email`(unique), `password`(해시), `name`, `createdAt`) + `UserRepository`(`existsByEmail`)
+- [ ] `SignupRequest`(검증: 명세 §2.1 규칙)/`SignupResponse` DTO, `UserService.signUp`(이메일 중복 시 `DuplicateEmailException`), `AuthController` `POST /api/v1/auth/signup`
+- [ ] Postman/Swagger로 성공(201)·중복(409)·검증 실패(400) 응답이 명세대로인지 확인 (`GlobalExceptionHandler` 첫 실전 검증)
 
-### S2. Address — 1:N 연관관계 학습
+### S2. 로그인·JWT
+- [ ] `JwtTokenProvider`, `JwtAuthenticationFilter`, `POST /api/v1/auth/login`(실패 시 `INVALID_CREDENTIALS` 401), 인증 사용자 `uid` 꺼내는 방법 확립
+
+### S3. Address — 1:N 연관관계 학습
 - [ ] `Address`(`@ManyToOne User`) + 등록/목록 API, 연관관계 주인·지연로딩 학습
 
-### S3. Seller / Product — 1:0..1, M:N 학습
-- [ ] `Seller`(`@OneToOne`), `Product`, `ProductSeller`(중간 엔티티) + 판매자 등록·상품 등록 API
+### S4. Seller / Product — 1:0..1, M:N 학습
+- [ ] `Seller`(`@OneToOne`), `Product`(+`category`), `ProductSeller`(중간 엔티티) + 판매자 등록·상품 등록 API
 
-### S4. GroupBuying — 비즈니스 메서드 + 상태 머신
+### S5. GroupBuying — 비즈니스 메서드 + 상태 머신
 - [ ] `GroupBuying` + `GroupBuyingStatus`, 재고(`qty_limited`/`qty_sold`)·판매기간 메서드, 개설/목록/상세 API (목록은 페이징 도입)
 
-### S5. Order — 주문 생성 happy path (락/동시성 제외)
-- [ ] `Order` + `OrderStatus`, `POST /api/v1/orders` (`X-User-Id` 임시 인증), 재고 차감 기본 흐름
+### S6. Order — 주문 생성 happy path (락/동시성 제외)
+- [ ] `Order` + `OrderStatus`, `POST /api/v1/orders`(JWT 인증 사용자), 재고 차감 기본 흐름, 1인당 1개(요구사항 §2.3 초기 정책)
 - [ ] 5분 만료(`expires_at`), 상태 불변성(`Rule-ORD-03`), 취소 API는 기본 흐름 통과 후 추가
 
-### S6. Payment — 결제 승인
+### S7. Payment — 결제 승인
 - [ ] `Payment` + `PaymentStatus`, 결제 승인/조회 API, 주문 상태 연동
 
-### S7. 동시성 트러블슈팅 (기존 Phase 3 STEP 1~3 계획 재사용)
+### S8. 동시성 트러블슈팅 (기존 Phase 3 STEP 1~3 계획 재사용)
 - [ ] 락 없이 100 스레드 동시 주문 테스트 → 오버셀 직접 관측
 - [ ] `@Lock(PESSIMISTIC_WRITE)` 도입 후 재검증, k6 1,000~2,000건 부하, HikariCP 병목 관측
 - [ ] 원자적 쿼리 / Redis 분산락 비교 후 리포트 작성 (`docs/troubleshooting/level_1.md`)
 
-### S8. Spring Security + JWT (전역 도입, 마지막)
-- [ ] `global/security/`에 `SecurityConfig`, `JwtTokenProvider`, `JwtAuthenticationFilter`, 비밀번호 BCrypt 적용, `X-User-Id` 임시 인증 제거
-
-
 ---
 
 ## ⚠️ Known Issues / Risk Items
-- **(변경됨, 런타임 미검증) springdoc 버전:** Boot 4.0.6에 맞춰 `springdoc-openapi` 2.6.0 → 3.1.1로 상향 (2026-09-30, 의존성 해석까지만 확인). S0의 `bootRun` 시 `/swagger-ui.html` 기동 여부로 최종 검증.
+- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ `discountRate`는 기본가·할인가로 계산 가능한 파생값(저장 여부 결정) ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한은 엔티티 초안 기준 가정값
+- **(해결됨, 2026-09-30) springdoc 버전:** Boot 4.0.6에 맞춰 2.6.0 → 3.1.1로 상향, `bootRun`에서 `/api-docs` 200 응답 확인.
 - **(정리 필요) 중복 스킬 디렉터리:** `.agent/`와 `.agents/` 양쪽에 동일한 `session-bootstrap`이 존재. 사용하는 쪽 하나만 남길지 결정 필요.
 - **(해결됨, 2026-09-30) Docker 3306 포트 충돌:** `ports are not available: exposing port TCP 0.0.0.0:3306 ... 500` 에러의 실제 원인은 Windows 로컬 `MySQL80` 서비스(mysqld)의 3306 점유. Docker Desktop 재시작으로는 해결되지 않음. 진단: `Get-NetTCPConnection -LocalPort 3306`.

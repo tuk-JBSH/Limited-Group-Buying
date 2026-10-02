@@ -11,6 +11,8 @@
 ### 1.1 프로젝트 목적 (Product Goal)
 > **한정된 재고에 대규모 구매 요청이 집중되는 공동구매 서비스를 구축하고, 사용자에게 정확하고 안정적인 구매 경험을 제공한다.**
 
+**서비스 도메인:** 한정판 음반·아티스트 굿즈 공동구매. (도메인은 예시 성격의 스킨이며 핵심 요구사항은 동일하다: 한정 재고, 대량 동시 요청, 주문·결제 정합성)
+
 본 요구사항 정의서는 기술 구현 방식(특정 데이터베이스 락, 캐시, 메시지 큐 등)을 사전에 정의하지 않으며, **서비스가 갖추어야 할 비즈니스 기능, 정책, 예외 상황, 품질 기준 및 도메인 데이터 구조**를 명세합니다.
 
 ### 1.2 핵심 사용자 시나리오 (Core User Scenario)
@@ -51,7 +53,7 @@ sequenceDiagram
 * 모든 비즈니스 기능은 인증된 사용자(`USER`) 및 권한이 검증된 판매자(`SELLER`)만 이용 가능하다.
 
 ### 2.2 상품 및 공동구매 (Product & Group Buying)
-* 판매자(`SELLER`)는 판매할 상품(**PRODUCT**) 정보(상품명 `name`, 기본가 `base_price`, 설명 `description`)를 등록하고, 취급 상품 목록(**PRODUCT_SELLER**)에 매핑할 수 있다.
+* 판매자(`SELLER`)는 판매할 상품(**PRODUCT**) 정보(상품명 `name`, 분류 `category`(`ALBUM`, `GOODS`), 기본가 `base_price`, 설명 `description`)를 등록하고, 취급 상품 목록(**PRODUCT_SELLER**)에 매핑할 수 있다.
 * 판매자는 취급 상품에 대해 **회차(`round`)**, **한정 판매 수량(`qty_limited`)**, **공동구매 할인가(`price_groupbuying`)**, **할인율(`discount_rate`)**, **판매 시작 일시(`start_at`)**, **판매 종료 일시(`end_at`)**를 설정하여 공동구매(**GROUPBUYING**)를 개설한다.
 * 구매자(`USER`)는 진행 상태(`status`: `UPCOMING`, `ONGOING`, `SOLD_OUT`, `ENDED`)별 공동구매 목록을 조회하고 상세 정보(남은 잔여 수량 `qty_limited - qty_sold`, 할인율, 마감 일시)를 확인할 수 있다.
 * 공동구매는 오픈 시각(`start_at`) 이전에는 주문할 수 없으며, 마감 시각(`end_at`) 도달 또는 재고 소진(`qty_sold >= qty_limited`) 시 신규 주문이 마감된다.
@@ -153,18 +155,20 @@ erDiagram
     USER {
         bigint uid PK "사용자 고유 식별자"
         varchar name "사용자 이름"
-        varchar email "사용자 이메일 (로그인 ID)"
+        varchar email "사용자 이메일 (로그인 ID, UNIQUE)"
+        varchar password "비밀번호 (해시 저장, 응답에 노출 금지)"
+        datetime created_at "가입 일시"
     }
 
     SELLER {
         bigint sid PK "판매자 고유 식별자"
         bigint uid FK "사용자 참조 식별자 (1:0..1)"
-        varchar businessnum "사업자등록번호"
-        varchar storename "상호명 / 상점명"
+        varchar business_num "사업자등록번호"
+        varchar store_name "상호명 / 상점명"
     }
 
     ADDRESS {
-        bigint addressnum PK "배송지 고유 식별자"
+        bigint address_num PK "배송지 고유 식별자"
         bigint uid FK "소유 사용자 식별자"
         varchar address "배송지 기본/상세 주소"
     }
@@ -172,6 +176,7 @@ erDiagram
     PRODUCT {
         bigint pid PK "상품 고유 식별자"
         varchar name "상품명"
+        varchar category "상품 분류 (ALBUM, GOODS)"
         int base_price "상품 기본 정가"
         varchar description "상품 설명"
     }
@@ -236,10 +241,10 @@ erDiagram
 
 | 구분 | 엔티티 / 속성명 (ERD) | 한글 비즈니스 명칭 | 설명 및 비즈니스 규칙 |
 | :--- | :--- | :--- | :--- |
-| **USER** | `uid`, `name`, `email` | 사용자 (회원) | 시스템의 기본 회원 엔티티. 주문 및 배송지를 소유 |
-| **SELLER** | `sid`, `uid`, `businessnum`, `storename` | 판매자 | `USER`가 사업자 정보를 등록하여 확장된 판매자 엔티티 (1:0..1) |
-| **ADDRESS** | `addressnum`, `uid`, `address` | 배송지 주소 | 사용자가 등록한 배송지 정보 (1:N) |
-| **PRODUCT** | `pid`, `name`, `base_price`, `description` | 상품 | 판매 대상 원본 상품 정보 (정가, 이름, 설명) |
+| **USER** | `uid`, `name`, `email`, `password`, `created_at` | 사용자 (회원) | 시스템의 기본 회원 엔티티. 주문 및 배송지를 소유 |
+| **SELLER** | `sid`, `uid`, `business_num`, `store_name` | 판매자 | `USER`가 사업자 정보를 등록하여 확장된 판매자 엔티티 (1:0..1) |
+| **ADDRESS** | `address_num`, `uid`, `address` | 배송지 주소 | 사용자가 등록한 배송지 정보 (1:N) |
+| **PRODUCT** | `pid`, `name`, `category`, `base_price`, `description` | 상품 | 판매 대상 원본 상품 정보 (이름, 분류, 정가, 설명) |
 | **PRODUCT_SELLER** | `sid`, `pid` | 판매자 취급 상품 | 판매자와 상품 간의 다대다(M:N) 매핑 테이블 |
 | **GROUPBUYING** | `gid`, `sid`, `pid`, `round` | 공동구매 | 특정 상품에 대해 판매자가 오픈한 공동구매 이벤트 단위 |
 | | `qty_limited` | 한정 판매 수량 | 공동구매에 할당된 전체 목표/한정 수량 |

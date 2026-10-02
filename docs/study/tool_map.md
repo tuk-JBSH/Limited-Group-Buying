@@ -1,0 +1,31 @@
+# 🧰 상황 → 도구 사전 (Tool Map)
+
+> 코드를 쓰다 "이럴 땐 뭘 쓰지?"가 막힐 때 보는 개인 참고표. 슬라이스를 진행하며 계속 추가한다.
+> 형식: **내가 하려는 일 → 쓰는 것 → 어디서 오나(import/의존성) → 왜**
+
+## 찾는 순서
+1. 하려는 일을 한 문장으로 쓴다. (예: "HTTP 상태코드를 코드에 담고 싶다")
+2. 이미 프레임워크가 제공하는지 먼저 본다. (직접 만들기 전에 `Ctrl+Space` 자동완성, 검색어 `spring <하려는 일>`)
+3. 빨간 글자에 커서 → `Alt+Enter`로 import. 어느 패키지에서 왔는지 눈여겨본다. (`jakarta`, `org.springframework`, `lombok`, `java.time` 등)
+4. 의존성이 없어서 import가 안 되면 `build.gradle`의 `starter-*`를 확인한다.
+
+## 사전
+
+| 하려는 일 | 쓰는 것 | 출처 (import / 의존성) | 왜 |
+|---|---|---|---|
+| getter 반복 코드 없애기 | `@Getter` | `lombok.Getter` / `lombok` | 필드마다 `getXxx()`를 직접 쓰지 않으려고. Jackson이 getter로 JSON을 만듦 |
+| 값이 바뀌지 않게 막기 | `final` 필드 | Java 문법 | 한 번 정한 값은 못 바꾸게 해서 안전하게 |
+| 객체 생성 방법을 제한하기 | `private` 생성자 + `static` 팩토리 | Java 문법 | 잘못된 조합의 객체를 못 만들게 (`ApiResponse.ok/fail`) |
+| 타입을 나중에 정하기 | 제네릭 `<T>` | Java 문법 | 하나의 클래스로 여러 타입을 담으려고 (`ApiResponse<T>`) |
+| 현재 시각 얻기 | `LocalDateTime.now()` | `java.time.LocalDateTime` | 날짜/시간의 표준 클래스 |
+| 정해진 값 목록 표현 | `enum` | Java 문법 | 오타·임의 값을 막고 목록을 한곳에 모음 (`ErrorCode`) |
+| HTTP 상태코드(404, 409…)를 코드에서 표현 | `HttpStatus` | `org.springframework.http.HttpStatus` / `starter-web`에 포함 | 숫자 대신 이름으로 쓰려고. Spring이 이미 제공 |
+| 규칙 위반을 예외로 던지기 | `RuntimeException` 상속 | `java.lang` | `throws` 강제가 없고 Spring이 트랜잭션을 자동 롤백 |
+| 요청 값 검증 (`null` 불가 등) | `@NotNull`, `@NotBlank`, `@Min` | `jakarta.validation.constraints` / `starter-validation` | 컨트롤러 진입 시 자동 검증 |
+| 클래스를 DB 테이블에 매핑 | `@Entity`, `@Column`, `@Id` | `jakarta.persistence` / `starter-data-jpa` | JPA가 테이블·쿼리를 자동 생성 |
+| 객체 ↔ JSON 변환 | Jackson (설정 불필요) | `starter-web`에 포함 | getter를 읽어 응답 JSON을 자동 생성 |
+| 문자열 내용이 특정 형식인지 검사 | `@Pattern(regexp = "…")` | `jakarta.validation.constraints` / `starter-validation` | 정규식으로 형식 검사. 내부적으로 `matches()`(전체 일치)를 쓰므로 패턴이 문자열 전체를 읽어야 함 |
+| 값이 비어 있지 않은지 (null/""/공백) | `@NotBlank` | 위와 동일 | `@Size(min=1)`은 `null`과 공백을 못 거름 |
+| 문자열 길이 제한 | `@Size(min, max)` | 위와 동일 | `@Min`은 숫자 값 비교이므로 길이에는 `@Size` |
+| 이메일 형식 검사 | `@Email` | 위와 동일 | `null`/`""`은 통과하므로 필수는 `@NotBlank`와 함께 |
+| 정규식: 문자열 어딘가에 조건이 있는지 | `(?=.*[A-Za-z])` 처럼 `(?=…)` 겹치기 + 끝에 `.*` | 정규식 문법 | `(?=…)`는 글자를 읽지 않고 조건만 확인. `matches()`는 전체를 읽어야 하므로 끝에 `.*` 필요 |

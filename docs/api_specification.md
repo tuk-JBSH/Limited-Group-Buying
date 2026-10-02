@@ -86,6 +86,23 @@
 }
 ```
 
+* **검증 규칙 (Request):**
+
+| 필드 | 규칙 |
+| :--- | :--- |
+| `email` | 필수, `@`를 포함한 문자열, 최대 100자 |
+| `password` | 필수, 8자 이상 20자 이하, 영문과 숫자를 각각 1자 이상 포함 |
+| `name` | 필수, 공백만으로 구성 불가, 최대 50자 |
+
+* **비밀번호 등급 정책:** 가입 허용 최소 조건을 통과한 비밀번호의 안전도를 다음과 같이 구분한다.
+
+| 등급 | 조건 |
+| :--- | :--- |
+| 약함 (`WEAK`) | 8~20자, 영문+숫자 (가입 허용 최소 조건) |
+| 권장 (`RECOMMENDED`) | 8~20자, 영문+숫자+특수문자 |
+
+* **실패 응답:** `400 INVALID_INPUT` (검증 규칙 위반), `409 DUPLICATE_EMAIL` (이미 가입된 이메일)
+
 ### 2.2 [POST] 로그인 (F-AUTH-01)
 * **Endpoint:** `POST /api/v1/auth/login`
 * **설명:** 이메일/비밀번호로 로그인하고 인증 토큰을 발급받습니다.
@@ -109,14 +126,16 @@
 }
 ```
 
+* **실패 응답:** `400 INVALID_INPUT`, `401 INVALID_CREDENTIALS`
+
 ### 2.3 [POST] 판매자 등록
 * **Endpoint:** `POST /api/v1/users/sellers`
 * **설명:** 일반 사용자가 사업자 정보를 등록하여 `SELLER` 역할을 획득합니다 (`USER 1 : 0..1 SELLER`).
 * **Request Body:**
 ```json
 {
-  "businessnum": "123-45-67890",
-  "storename": "테크스토어"
+  "businessNum": "123-45-67890",
+  "storeName": "테크스토어"
 }
 ```
 * **Response (201 Created):**
@@ -126,8 +145,8 @@
   "data": {
     "sid": 1,
     "uid": 1,
-    "businessnum": "123-45-67890",
-    "storename": "테크스토어"
+    "businessNum": "123-45-67890",
+    "storeName": "테크스토어"
   },
   "error": null
 }
@@ -146,7 +165,7 @@
 {
   "success": true,
   "data": {
-    "addressnum": 101,
+    "addressNum": 101,
     "uid": 1,
     "address": "서울특별시 강남구 테헤란로 123 4층"
   },
@@ -163,7 +182,7 @@
   "success": true,
   "data": [
     {
-      "addressnum": 101,
+      "addressNum": 101,
       "address": "서울특별시 강남구 테헤란로 123 4층"
     }
   ],
@@ -181,9 +200,10 @@
 * **Request Body:**
 ```json
 {
-  "name": "무선 기계식 키보드",
+  "name": "아티스트 한정판 LP 앨범",
+  "category": "ALBUM",
   "basePrice": 150000,
-  "description": "블루투스 5.0 지원 핫스왑 기계식 키보드"
+  "description": "180g 블랙 비닐 한정판 LP, 시리얼 넘버링 포함"
 }
 ```
 * **Response (201 Created):**
@@ -192,9 +212,10 @@
   "success": true,
   "data": {
     "pid": 10,
-    "name": "무선 기계식 키보드",
+    "name": "아티스트 한정판 LP 앨범",
+    "category": "ALBUM",
     "basePrice": 150000,
-    "description": "블루투스 5.0 지원 핫스왑 기계식 키보드"
+    "description": "180g 블랙 비닐 한정판 LP, 시리얼 넘버링 포함"
   },
   "error": null
 }
@@ -253,10 +274,10 @@
         "round": 1,
         "product": {
           "pid": 10,
-          "name": "무선 기계식 키보드",
+          "name": "아티스트 한정판 LP 앨범",
           "basePrice": 150000
         },
-        "storename": "테크스토어",
+        "storeName": "테크스토어",
         "qtyLimited": 100,
         "qtySold": 45,
         "remainingQty": 55,
@@ -288,13 +309,13 @@
     "round": 1,
     "product": {
       "pid": 10,
-      "name": "무선 기계식 키보드",
+      "name": "아티스트 한정판 LP 앨범",
       "basePrice": 150000,
-      "description": "블루투스 5.0 지원 핫스왑 기계식 키보드"
+      "description": "180g 블랙 비닐 한정판 LP, 시리얼 넘버링 포함"
     },
     "seller": {
       "sid": 1,
-      "storename": "테크스토어"
+      "storeName": "테크스토어"
     },
     "qtyLimited": 100,
     "qtySold": 45,
@@ -359,7 +380,7 @@
       {
         "oid": 10001,
         "gid": 1,
-        "productName": "무선 기계식 키보드",
+        "productName": "아티스트 한정판 LP 앨범",
         "qty": 1,
         "totalAmount": 99000,
         "orderStatus": "ORDER_CREATED",
@@ -391,7 +412,7 @@
         "oid": 10001,
         "gid": 1,
         "uid": 1,
-        "productName": "무선 기계식 키보드",
+        "productName": "아티스트 한정판 LP 앨범",
         "qty": 1,
         "totalAmount": 99000,
         "orderStatus": "ORDER_CREATED",
@@ -421,7 +442,7 @@
     "gid": 1,
     "product": {
       "pid": 10,
-      "name": "무선 기계식 키보드"
+      "name": "아티스트 한정판 LP 앨범"
     },
     "deliveryAddress": "서울특별시 강남구 테헤란로 123 4층",
     "qty": 1,
@@ -518,3 +539,7 @@
 | **502 Bad Gateway** | `PG_SERVICE_UNAVAILABLE` | "결제 대행사 응답 지연으로 결제에 실패했습니다." | 외부 PG 통신 실패 또는 타임아웃 |
 | **404 Not Found** | `RESOURCE_NOT_FOUND` | "요청하신 리소스를 찾을 수 없습니다." | 존재하지 않는 `gid`, `oid`, `pid` 조회 |
 | **403 Forbidden** | `FORBIDDEN_ACCESS` | "해당 리소스에 접근할 권한이 없습니다." | 타인의 주문 조회 시도 또는 판매자/관리자 전용 API 무단 접근 |
+| **400 Bad Request** | `INVALID_INPUT` | "요청 값이 올바르지 않습니다." | 요청 본문/파라미터 검증 실패 (형식 오류, 필수값 누락 등) |
+| **401 Unauthorized** | `INVALID_CREDENTIALS` | "이메일 또는 비밀번호가 올바르지 않습니다." | 로그인 시 이메일 미존재 또는 비밀번호 불일치 (어느 쪽이 틀렸는지는 구분해 알리지 않음) |
+| **409 Conflict** | `DUPLICATE_EMAIL` | "이미 사용 중인 이메일입니다." | 이미 가입된 이메일로 회원가입 시도 |
+| **500 Internal Server Error** | `INTERNAL_SERVER_ERROR` | "서버 내부 오류가 발생했습니다." | 예상치 못한 서버 예외 (상세 원인은 응답에 노출하지 않고 서버 로그에만 기록) |

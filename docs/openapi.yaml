@@ -620,9 +620,13 @@ components:
         password:
           type: string
           format: password
+          minLength: 8
+          maxLength: 20
+          description: 영문과 숫자를 각각 1자 이상 포함 (특수문자 포함 시 권장 등급)
           example: "Password123!"
         name:
           type: string
+          maxLength: 50
           example: 홍길동
 
     SignupResponse:
@@ -701,13 +705,13 @@ components:
     SellerRegisterRequest:
       type: object
       required:
-        - businessnum
-        - storename
+        - businessNum
+        - storeName
       properties:
-        businessnum:
+        businessNum:
           type: string
           example: "123-45-67890"
-        storename:
+        storeName:
           type: string
           example: "테크스토어"
 
@@ -722,10 +726,10 @@ components:
           type: integer
           format: int64
           example: 1
-        businessnum:
+        businessNum:
           type: string
           example: "123-45-67890"
-        storename:
+        storeName:
           type: string
           example: "테크스토어"
 
@@ -754,7 +758,7 @@ components:
     AddressResponse:
       type: object
       properties:
-        addressnum:
+        addressNum:
           type: integer
           format: int64
           example: 101
@@ -803,13 +807,17 @@ components:
       properties:
         name:
           type: string
-          example: "무선 기계식 키보드"
+          example: "아티스트 한정판 LP 앨범"
+        category:
+          type: string
+          enum: [ALBUM, GOODS]
+          example: "ALBUM"
         basePrice:
           type: integer
           example: 150000
         description:
           type: string
-          example: "블루투스 5.0 지원 핫스왑 기계식 키보드"
+          example: "180g 블랙 비닐 한정판 LP, 시리얼 넘버링 포함"
 
     ProductResponse:
       type: object
@@ -820,13 +828,17 @@ components:
           example: 10
         name:
           type: string
-          example: "무선 기계식 키보드"
+          example: "아티스트 한정판 LP 앨범"
+        category:
+          type: string
+          enum: [ALBUM, GOODS]
+          example: "ALBUM"
         basePrice:
           type: integer
           example: 150000
         description:
           type: string
-          example: "블루투스 5.0 지원 핫스왑 기계식 키보드"
+          example: "180g 블랙 비닐 한정판 LP, 시리얼 넘버링 포함"
 
     ProductResponseEnvelope:
       type: object
@@ -898,11 +910,11 @@ components:
               example: 10
             name:
               type: string
-              example: "무선 기계식 키보드"
+              example: "아티스트 한정판 LP 앨범"
             basePrice:
               type: integer
               example: 150000
-        storename:
+        storeName:
           type: string
           example: "테크스토어"
         qtyLimited:
@@ -1118,7 +1130,7 @@ components:
           example: 1
         productName:
           type: string
-          example: "무선 기계식 키보드"
+          example: "아티스트 한정판 LP 앨범"
         qty:
           type: integer
           example: 1
@@ -1163,7 +1175,7 @@ components:
                   example: 10
                 name:
                   type: string
-                  example: "무선 기계식 키보드"
+                  example: "아티스트 한정판 LP 앨범"
             deliveryAddress:
               type: string
               example: "서울특별시 강남구 테헤란로 123 4층"
