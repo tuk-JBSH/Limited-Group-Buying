@@ -4,6 +4,7 @@ import com.groupbuying.common.response.ApiResponse;
 import com.groupbuying.common.response.ErrorDetail;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -34,7 +35,12 @@ public class GlobalExceptionHandler {
         return toResponseEntity(ErrorCode.INVALID_INPUT);
     }
 
-    // (3) 그 밖의 모든 예외 → 500
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleHttpMessageValidation(HttpMessageNotReadableException e) {
+        return toResponseEntity(ErrorCode.INVALID_INPUT);
+    }
+
+    // (4) 그 밖의 모든 예외 → 500
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
         log.error("Unexpected error", e);      // 원인은 로그에만 남기고, 응답에는 노출하지 않음
