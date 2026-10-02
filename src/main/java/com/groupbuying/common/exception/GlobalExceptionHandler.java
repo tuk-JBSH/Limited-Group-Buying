@@ -1,0 +1,43 @@
+package com.groupbuying.common.exception;
+
+import com.groupbuying.common.response.ApiResponse;
+import com.groupbuying.common.response.ErrorDetail;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    // ErrorDetail 반복 감소
+    private ResponseEntity<ApiResponse<Void>> toResponseEntity(ErrorCode errorCode) {
+        ErrorDetail detail = new ErrorDetail(errorCode.name(), errorCode.getMessage());
+        return ResponseEntity
+                .status(errorCode.getStatus())             // HttpStatus는 ErrorCode 안에 있음
+                .body(ApiResponse.fail(detail));
+    }
+
+    // (1) 비즈니스 규칙 위반: 상태코드는 예외가 들고 있는 ErrorCode에서 꺼냄
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
+        ErrorCode errorCode = e.getErrorCode();
+        return toResponseEntity(errorCode);
+                // ResponseEntity.status(errorCode.getStatus()) : HttpStatus는 ErrorCode 안에 있음
+                //.body(ApiResponse.fail(detail)); : ErrorDetail은 toResponseEntity 안에 있음
+    }
+
+    // (2) @Valid 검증 실패 → INVALID_INPUT
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
+        return toResponseEntity(ErrorCode.INVALID_INPUT);
+    }
+
+    // (3) 그 밖의 모든 예외 → 500
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
+        log.error("Unexpected error", e);      // 원인은 로그에만 남기고, 응답에는 노출하지 않음
+        return toResponseEntity(ErrorCode.INTERNAL_SERVER_ERROR);
+    }
+}
