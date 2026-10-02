@@ -22,12 +22,13 @@ public class SecurityConfig {
     private static final String[] API_PUBLIC_PATHS = {"/api/v1/auth/**"};
 
     @Bean
-    public SecurityFilterChain SecurityFilterChainSetting(HttpSecurity http) {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) {
         http.csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests((authorizeHttpRequests) ->
                         authorizeHttpRequests
                                 .requestMatchers(SWAGGER_PATHS).permitAll()
                                 .requestMatchers(API_PUBLIC_PATHS).permitAll()
+                                .requestMatchers("/").permitAll() // root
                                 .anyRequest().authenticated()
                 )
                 .sessionManagement(sessionManagement ->

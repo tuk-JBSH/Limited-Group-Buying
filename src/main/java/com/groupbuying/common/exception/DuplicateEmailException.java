@@ -1,8 +1,10 @@
 package com.groupbuying.common.exception;
 
-public class DuplicateEmailException extends BusinessException{
-    public DuplicateEmailException(String message) {
-        super(ErrorCode.DUPLICATE_EMAIL);
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
+public class DuplicateEmailException extends BusinessException {
+    public DuplicateEmailException() {
+        super(ErrorCode.DUPLICATE_EMAIL);
     }
 }
