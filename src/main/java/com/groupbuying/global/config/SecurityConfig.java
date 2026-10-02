@@ -1,0 +1,44 @@
+package com.groupbuying.global.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+
+/*
+    메서드 1: 필터 체인 빈  → 허용 규칙 + CSRF + 세션 정책
+    메서드 2: 인코더 빈     → BCrypt 객체 생성
+ */
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+    // 경로는 application.yml의 springdoc 설정(swagger-ui.path, api-docs.path)과 맞춰야 함
+    private static final String[] SWAGGER_PATHS = {"/swagger-ui.html", "/swagger-ui/**", "/api-docs/**"};
+    private static final String[] API_PUBLIC_PATHS = {"/api/v1/auth/**"};
+
+    @Bean
+    public SecurityFilterChain SecurityFilterChainSetting(HttpSecurity http) {
+        http.csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests((authorizeHttpRequests) ->
+                        authorizeHttpRequests
+                                .requestMatchers(SWAGGER_PATHS).permitAll()
+                                .requestMatchers(API_PUBLIC_PATHS).permitAll()
+                                .anyRequest().authenticated()
+                )
+                .sessionManagement(sessionManagement ->
+                        sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                );
+        return http.build();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+}
