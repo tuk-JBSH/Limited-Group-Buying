@@ -4,8 +4,6 @@ import com.groupbuying.common.exception.DuplicateEmailException;
 import com.groupbuying.domain.user.dto.SignupRequest;
 import com.groupbuying.domain.user.dto.SignupResponse;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
