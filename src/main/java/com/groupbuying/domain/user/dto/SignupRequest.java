@@ -16,11 +16,15 @@ package com.groupbuying.domain.user.dto;
  */
 
 import jakarta.validation.constraints.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Getter
 @NoArgsConstructor
+@Builder
+@AllArgsConstructor
 public class SignupRequest {
     @Email @Size(min = 1, max = 100) @NotBlank
     private String email;
