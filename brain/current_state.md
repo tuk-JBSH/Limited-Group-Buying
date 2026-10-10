@@ -102,7 +102,7 @@
 - [x] CI: `.github/workflows/ci.yml`(GitHub Actions, JDK 21, `./gradlew build`), 비공개 저장소 `tuk-JBSH/Limited-Group-Buying`에서 통과 확인
 
 ### S2. 로그인·JWT
-- [ ] (시작 전 결정) 토큰 구성(액세스 토큰만 / 리프레시 포함), 만료 시간, 비밀키 관리(환경변수), 로그인 응답 형식을 명세 §2.2에 먼저 반영
+- [x] (시작 전 결정, 2026-10-10) 액세스 토큰만 / 만료 3600초 / HS256 / 비밀키는 환경변수 / subject는 `uid`만 → 명세 §2.2에 반영
 - [ ] 의존성(JWT 라이브러리), `JwtTokenProvider`, `JwtAuthenticationFilter`를 `global/security`에 작성하고 `SecurityConfig` 필터 체인에 연결
 - [ ] `POST /api/v1/auth/login`(실패 시 `INVALID_CREDENTIALS` 401), 인증 사용자 `uid` 꺼내는 방법 확립
 - [ ] 인증 실패(토큰 없음/만료/위조) 응답을 401 + `ApiResponse` 형식으로 통일 (현재 보호 경로는 Spring Security 기본 동작으로 403이 나감)
