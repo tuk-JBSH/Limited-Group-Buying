@@ -31,9 +31,12 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     // Source: https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-security
     implementation 'org.springframework.boot:spring-boot-starter-security:4.0.6'
+    // webmvc test - 통합테스트
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 
     // OpenAPI 3.0 / Swagger UI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1'
+
 
     // Database
     runtimeOnly 'com.h2database:h2'

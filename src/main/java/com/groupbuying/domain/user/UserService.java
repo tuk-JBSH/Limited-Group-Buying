@@ -31,7 +31,7 @@ public class UserService {
                 .password(passwordEncoder.encode(signupRequest.getPassword()))
                 .name(signupRequest.getName()).build();
 
-        User saved = null;
+        User saved;
         try {
             saved = userRepository.save(user);
         } catch (DataIntegrityViolationException e) {
