@@ -90,15 +90,23 @@
 - [x] `common/exception/ErrorCode.java`(enum) + `BusinessException`(추상) + `GlobalExceptionHandler`
 - [x] 앱 `bootRun` ↔ DB 연결 확인 (2026-09-30) — Hikari 연결, Tomcat 8080, `/swagger-ui.html`·`/api-docs` 응답, springdoc 3.1.1 호환
 
-### S1. User·회원가입 + Security 기본 설정 (첫 관통 연습)
-- [ ] `ErrorCode`에 `DUPLICATE_EMAIL`(409), `INVALID_CREDENTIALS`(401) 추가 (명세 §6과 문구 일치)
-- [ ] `build.gradle`에 `spring-boot-starter-security` 추가, `global/config/SecurityConfig`(`/api/v1/auth/**`·swagger·`/api-docs` 허용, 나머지 인증 필요, CSRF 비활성, 세션 STATELESS) + `PasswordEncoder`(BCrypt) 빈
-- [ ] `User` 엔티티 (`uid`, `email`(unique), `password`(해시), `name`, `createdAt`) + `UserRepository`(`existsByEmail`)
-- [ ] `SignupRequest`(검증: 명세 §2.1 규칙)/`SignupResponse` DTO, `UserService.signUp`(이메일 중복 시 `DuplicateEmailException`), `AuthController` `POST /api/v1/auth/signup`
-- [ ] Postman/Swagger로 성공(201)·중복(409)·검증 실패(400) 응답이 명세대로인지 확인 (`GlobalExceptionHandler` 첫 실전 검증)
+### S1. User·회원가입 + Security 기본 설정 (첫 관통 연습) — 완료 (2026-10-10)
+- [x] `ErrorCode`에 `DUPLICATE_EMAIL`(409), `INVALID_CREDENTIALS`(401) 추가 (명세 §6과 문구 일치)
+- [x] `build.gradle`에 `spring-boot-starter-security` 추가, `global/config/SecurityConfig`(`/api/v1/auth/**`·swagger·`/api-docs` 허용, 나머지 인증 필요, CSRF 비활성, 세션 STATELESS) + `PasswordEncoder`(BCrypt) 빈
+- [x] `User` 엔티티 (`uid`, `email`(unique), `password`(해시), `name`, `createdAt`) + `UserRepository`(`existsByEmail`)
+- [x] `SignupRequest`(검증: 명세 §2.1 규칙, 테스트용 `@Builder`)/`SignupResponse` DTO(`from(User)`), `UserService.signup`(이메일 중복 시 `DuplicateEmailException`, 동시 가입으로 유니크 제약 위반 시에도 `DuplicateEmailException`으로 변환), `AuthController` `POST /api/v1/auth/signup`(201)
+- [x] 개발 편의: `global/web/HomeController`(`/` → `/swagger-ui.html` 리다이렉트, 운영 배포 시 swagger와 함께 제외할 것)
+- [x] `GlobalExceptionHandler`에 `HttpMessageNotReadableException` → 400 `INVALID_INPUT` 추가 (깨진 JSON이 500으로 나가던 문제 수정)
+- [x] 응답 검증: 201 / 409 `DUPLICATE_EMAIL` / 400 `INVALID_INPUT`(검증 위반·깨진 JSON), DB의 비밀번호는 BCrypt 해시(`$2a$10$`, 60자)
+- [x] 테스트: `UserServiceTest`(Mockito 단위, 중복 예외·비밀번호 암호화 저장), `AuthControllerTest`(`@SpringBootTest`+`MockMvc`+H2 롤백, 4개 시나리오). 변이 확인(서비스를 일부러 깨뜨려 테스트가 실패하는지 확인) 완료
+- [x] CI: `.github/workflows/ci.yml`(GitHub Actions, JDK 21, `./gradlew build`), 비공개 저장소 `tuk-JBSH/Limited-Group-Buying`에서 통과 확인
 
 ### S2. 로그인·JWT
-- [ ] `JwtTokenProvider`, `JwtAuthenticationFilter`, `POST /api/v1/auth/login`(실패 시 `INVALID_CREDENTIALS` 401), 인증 사용자 `uid` 꺼내는 방법 확립
+- [ ] (시작 전 결정) 토큰 구성(액세스 토큰만 / 리프레시 포함), 만료 시간, 비밀키 관리(환경변수), 로그인 응답 형식을 명세 §2.2에 먼저 반영
+- [ ] 의존성(JWT 라이브러리), `JwtTokenProvider`, `JwtAuthenticationFilter`를 `global/security`에 작성하고 `SecurityConfig` 필터 체인에 연결
+- [ ] `POST /api/v1/auth/login`(실패 시 `INVALID_CREDENTIALS` 401), 인증 사용자 `uid` 꺼내는 방법 확립
+- [ ] 인증 실패(토큰 없음/만료/위조) 응답을 401 + `ApiResponse` 형식으로 통일 (현재 보호 경로는 Spring Security 기본 동작으로 403이 나감)
+- [ ] 테스트: 서비스 단위 + 로그인/토큰 통합 테스트
 
 ### S3. Address — 1:N 연관관계 학습
 - [ ] `Address`(`@ManyToOne User`) + 등록/목록 API, 연관관계 주인·지연로딩 학습
@@ -125,6 +133,11 @@
 
 ## ⚠️ Known Issues / Risk Items
 - **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ `discountRate`는 기본가·할인가로 계산 가능한 파생값(저장 여부 결정) ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한은 엔티티 초안 기준 가정값
+- **(결정, 2026-10-10) 통합 테스트 DB:** 현재 H2(인메모리). 락·격리 수준·제약 동작이 MySQL과 다르므로 **S5 시작 전에 Testcontainers(MySQL)로 전환**한다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
+- **(알려진 한계) 검증 실패 응답에 필드별 상세 없음:** `INVALID_INPUT`의 `message`가 고정 문구라 어느 필드가 왜 틀렸는지 응답으로 알 수 없다. 명세상 `code`/`message`만 정의되어 있어 현재는 명세대로 동작하며, 프론트 연동 시 필요하면 필드 오류 목록을 추가한다.
+- **(S2에서 해결) 인증 실패 시 403:** 토큰 없는 보호 경로 접근이 기본 동작(403)이다. `AuthenticationEntryPoint`로 401 + `ApiResponse`로 통일할 것.
+- **(운영 전 조치) 개발용 값:** `docker-compose.yml`·`application.yml`의 DB 비밀번호(`apppassword` 등)는 개발용이다. 저장소를 Public으로 전환하거나 배포하기 전에 환경변수/시크릿으로 분리하고, 커밋 작성자 이메일 공개 여부도 확인할 것. `HomeController`와 swagger 노출도 운영에서는 제외.
+- **(작업 습관) 푸시 전 커밋 내용 확인:** `git status`의 `AM`/`MM`(스테이징과 작업본이 다름) 표시를 확인하고, 푸시 전에 `git show HEAD:<파일>`로 실제 커밋된 내용을 본다. (CI 파일이 빈 상태로 올라가 0초 만에 실패한 적 있음, 2026-10-10)
 - **(해결됨, 2026-09-30) springdoc 버전:** Boot 4.0.6에 맞춰 2.6.0 → 3.1.1로 상향, `bootRun`에서 `/api-docs` 200 응답 확인.
 - **(정리 필요) 중복 스킬 디렉터리:** `.agent/`와 `.agents/` 양쪽에 동일한 `session-bootstrap`이 존재. 사용하는 쪽 하나만 남길지 결정 필요.
 - **(해결됨, 2026-09-30) Docker 3306 포트 충돌:** `ports are not available: exposing port TCP 0.0.0.0:3306 ... 500` 에러의 실제 원인은 Windows 로컬 `MySQL80` 서비스(mysqld)의 3306 점유. Docker Desktop 재시작으로는 해결되지 않음. 진단: `Get-NetTCPConnection -LocalPort 3306`.
