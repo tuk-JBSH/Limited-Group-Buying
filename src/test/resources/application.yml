@@ -27,3 +27,9 @@ logging:
     root: INFO
     org.hibernate.SQL: DEBUG
     com.groupbuying: DEBUG
+
+jwt:
+  # 환경변수 JWT_SECRET이 없으면 사용할 32바이트(256비트) 이상의 개발용 기본키를 설정합니다.
+  secret: ${JWT_SECRET:dev_secret_key_minimum_32_bytes_long_for_hs256_algorithm}
+  # 만료 시간은 초 단위로 3600초(1시간)를 설정합니다.
+  expiration-time: 3600
