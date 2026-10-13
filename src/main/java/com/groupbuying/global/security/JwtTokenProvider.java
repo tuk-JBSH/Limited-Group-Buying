@@ -55,7 +55,6 @@ public class JwtTokenProvider {
 
     public Long getUid(String token) {
         // JwtException -> 토큰 만료 또는 손상된 토큰에 대한 예외 클래스
-        validateToken(token);
         String uid = getPayload(token).getSubject();
         return Long.valueOf(uid);
     }
