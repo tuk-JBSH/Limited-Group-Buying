@@ -1,6 +1,8 @@
 package com.groupbuying.domain.user;
 
 import com.groupbuying.common.response.ApiResponse;
+import com.groupbuying.domain.user.dto.LoginRequest;
+import com.groupbuying.domain.user.dto.LoginResponse;
 import com.groupbuying.domain.user.dto.SignupRequest;
 import com.groupbuying.domain.user.dto.SignupResponse;
 import jakarta.validation.Valid;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController {
     private final UserService userService;
+    private final AuthService authService;
 
     @PostMapping("/api/v1/auth/signup")
     public ResponseEntity<ApiResponse<SignupResponse>> signup(
@@ -26,5 +29,13 @@ public class AuthController {
     ) {
         SignupResponse signupResponse = userService.signup(signupRequest);
         return new ResponseEntity<>(ApiResponse.ok(signupResponse), HttpStatus.CREATED);
+    }
+
+    @PostMapping("/api/v1/auth/login")
+    public ResponseEntity<ApiResponse<LoginResponse>> login(
+            @Valid @RequestBody LoginRequest loginRequest
+    ) {
+        LoginResponse loginResponse = authService.login(loginRequest);
+        return new ResponseEntity<>(ApiResponse.ok(loginResponse), HttpStatus.OK);
     }
 }
