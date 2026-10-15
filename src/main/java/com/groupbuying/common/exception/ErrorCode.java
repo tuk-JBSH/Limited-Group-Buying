@@ -24,10 +24,10 @@ public enum ErrorCode {
     // API 명세 1.4의 400, 500 Error 정의
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않습니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다."),
-    // 회원 정보에 필요한 에러코드
+    // 회원 정보/인증에 필요한 에러코드
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."),
-    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
-
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다.");
     /*
      * [문제]   상태코드를 숫자(409)로 쓰면 무슨 뜻인지 알기 어렵다.
      * [필요]   상태코드에 이름을 붙여 표현하는 타입
