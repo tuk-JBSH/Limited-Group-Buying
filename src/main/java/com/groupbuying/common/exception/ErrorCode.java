@@ -2,7 +2,6 @@ package com.groupbuying.common.exception;
 
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 
 /*
  * [문제]   에러마다 "HTTP 상태코드 + 코드명 + 기본 메시지"를 한곳에서 관리하고 싶다.
