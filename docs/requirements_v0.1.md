@@ -243,7 +243,7 @@ erDiagram
 | :--- | :--- | :--- | :--- |
 | **USER** | `uid`, `name`, `email`, `password`, `created_at` | 사용자 (회원) | 시스템의 기본 회원 엔티티. 주문 및 배송지를 소유 |
 | **SELLER** | `sid`, `uid`, `business_num`, `store_name` | 판매자 | `USER`가 사업자 정보를 등록하여 확장된 판매자 엔티티 (1:0..1) |
-| **ADDRESS** | `address_num`, `uid`, `address` | 배송지 주소 | 사용자가 등록한 배송지 정보 (1:N) |
+| **ADDRESS** | `address_num`, `uid`, `address` | 배송지 주소 | 사용자가 등록한 배송지 정보 (1:N). `address`는 필수, 최대 255자(2026-10-15 가정값). 등록 개수·중복 제한 없음 |
 | **PRODUCT** | `pid`, `name`, `category`, `base_price`, `description` | 상품 | 판매 대상 원본 상품 정보 (이름, 분류, 정가, 설명) |
 | **PRODUCT_SELLER** | `sid`, `pid` | 판매자 취급 상품 | 판매자와 상품 간의 다대다(M:N) 매핑 테이블 |
 | **GROUPBUYING** | `gid`, `sid`, `pid`, `round` | 공동구매 | 특정 상품에 대해 판매자가 오픈한 공동구매 이벤트 단위 |

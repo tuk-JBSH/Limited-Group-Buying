@@ -111,8 +111,12 @@
 - [x] PR #1(squash)로 `main`에 병합, CI 통과. 이후 슬라이스부터 기능 브랜치+PR 흐름 사용
 - (미구현, 필요 시 추가) 타이밍 공격 방어(이메일 없을 때 더미 해시 비교), 403 `AccessDeniedHandler`(역할이 생기는 S4에서), 로그인 시도 횟수 제한
 
-### S3. Address — 1:N 연관관계 학습
-- [ ] `Address`(`@ManyToOne User`) + 등록/목록 API, 연관관계 주인·지연로딩 학습
+### S3. Address — 1:N 연관관계 학습 (브랜치 `feature/s3-address`)
+- [x] (시작 전 결정, 2026-10-15) 범위는 명세대로 **등록·목록만**(수정·삭제는 필요 시 추가) / 응답 DTO 하나로 통일하고 **`uid` 제외**(`addressNum`, `address`, 본인 리소스라 JWT로 충분) / `address` 필수·최대 255자(가정값) / 개수·중복 제한 없음 / 실패 응답 `400 INVALID_INPUT`·`401 UNAUTHORIZED` 추가 / URL은 `/api/v1/users/addresses` 유지(컬렉션은 복수형, `/orders`·`/users/sellers`와 일관) / 주문의 `deliveryAddress`는 문자열 스냅샷이라 `Address`를 참조하지 않음 → 명세 §2.4~2.5, openapi, requirements ADDRESS 행에 반영
+- [ ] `Address` 엔티티(`addressNum` PK, `@ManyToOne(fetch = LAZY) User`, `address`) + `AddressRepository`(사용자별 목록 파생 쿼리)
+- [ ] `AddressRegisterRequest`/`AddressResponse` DTO, `AddressService`(JWT `uid`로 본인 배송지만 등록·조회), `AddressController`(`@AuthenticationPrincipal Long uid`)
+- [ ] 학습 포인트: 연관관계의 주인(외래키 쪽), 지연 로딩, 목록 조회의 N+1 확인
+- [ ] 테스트(AI 작성): 서비스 단위 + 통합(등록 201, 검증 400, 토큰 없음 401, **다른 사용자의 배송지가 보이지 않음**)
 
 ### S4. Seller / Product — 1:0..1, M:N 학습
 - [ ] `Seller`(`@OneToOne`), `Product`(+`category`), `ProductSeller`(중간 엔티티) + 판매자 등록·상품 등록 API
@@ -135,7 +139,7 @@
 ---
 
 ## ⚠️ Known Issues / Risk Items
-- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ `discountRate`는 기본가·할인가로 계산 가능한 파생값(저장 여부 결정) ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한은 엔티티 초안 기준 가정값
+- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ `discountRate`는 기본가·할인가로 계산 가능한 파생값(저장 여부 결정) ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
 - **(결정, 2026-10-10) 통합 테스트 DB:** 현재 H2(인메모리). 락·격리 수준·제약 동작이 MySQL과 다르므로 **S5 시작 전에 Testcontainers(MySQL)로 전환**한다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
 - **(알려진 한계) 검증 실패 응답에 필드별 상세 없음:** `INVALID_INPUT`의 `message`가 고정 문구라 어느 필드가 왜 틀렸는지 응답으로 알 수 없다. 명세상 `code`/`message`만 정의되어 있어 현재는 명세대로 동작하며, 프론트 연동 시 필요하면 필드 오류 목록을 추가한다.
 - **(해결됨, 2026-10-15) 인증 실패 시 403:** `JwtAuthenticationEntryPoint`로 401 `UNAUTHORIZED` + `ApiResponse`로 통일. 권한 부족(403) 처리는 역할이 생기는 S4에서 `AccessDeniedHandler`로 추가한다.
