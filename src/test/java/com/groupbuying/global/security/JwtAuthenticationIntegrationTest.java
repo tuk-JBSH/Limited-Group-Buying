@@ -139,4 +139,24 @@ class JwtAuthenticationIntegrationTest {
         int statusCode = mockMvc.perform(get("/swagger-ui.html")).andReturn().getResponse().getStatus();
         org.assertj.core.api.Assertions.assertThat(statusCode).isNotEqualTo(401).isNotEqualTo(403);
     }
+
+    @Test
+    @DisplayName("인증된 요청이 매핑되지 않은 경로로 가면 500이 아니라 404 RESOURCE_NOT_FOUND")
+    void authenticatedRequest_toUnmappedPath_returns404() throws Exception {
+        String token = jwtTokenProvider.createToken(42L);
+
+        mockMvc.perform(get("/api/v1/no-such-path").header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.RESOURCE_NOT_FOUND.name()));
+    }
+
+    @Test
+    @DisplayName("지원하지 않는 HTTP 메서드는 500이 아니라 405 NOT_SUPPORTED_HTTP_METHOD")
+    void unsupportedMethod_returns405() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/login"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.NOT_SUPPORTED_HTTP_METHOD.name()));
+    }
 }

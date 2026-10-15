@@ -2,6 +2,7 @@ package com.groupbuying.common.exception;
 
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 
 /*
  * [문제]   에러마다 "HTTP 상태코드 + 코드명 + 기본 메시지"를 한곳에서 관리하고 싶다.
@@ -27,7 +28,11 @@ public enum ErrorCode {
     // 회원 정보/인증에 필요한 에러코드
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
-    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다.");
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다."),
+    // 405: 지원되지않는 HTTP Method
+    NOT_SUPPORTED_HTTP_METHOD(HttpStatus.METHOD_NOT_ALLOWED, "지원되지 않는 HTTP 메서드입니다.");
+
+
     /*
      * [문제]   상태코드를 숫자(409)로 쓰면 무슨 뜻인지 알기 어렵다.
      * [필요]   상태코드에 이름을 붙여 표현하는 타입
