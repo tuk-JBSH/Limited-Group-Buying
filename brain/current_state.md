@@ -101,12 +101,15 @@
 - [x] 테스트: `UserServiceTest`(Mockito 단위, 중복 예외·비밀번호 암호화 저장), `AuthControllerTest`(`@SpringBootTest`+`MockMvc`+H2 롤백, 4개 시나리오). 변이 확인(서비스를 일부러 깨뜨려 테스트가 실패하는지 확인) 완료
 - [x] CI: `.github/workflows/ci.yml`(GitHub Actions, JDK 21, `./gradlew build`), 비공개 저장소 `tuk-JBSH/Limited-Group-Buying`에서 통과 확인
 
-### S2. 로그인·JWT
+### S2. 로그인·JWT — 완료 (2026-10-15)
 - [x] (시작 전 결정, 2026-10-10) 액세스 토큰만 / 만료 3600초 / HS256 / 비밀키는 환경변수 / subject는 `uid`만 → 명세 §2.2에 반영
-- [ ] 의존성(JWT 라이브러리), `JwtTokenProvider`, `JwtAuthenticationFilter`를 `global/security`에 작성하고 `SecurityConfig` 필터 체인에 연결
-- [ ] `POST /api/v1/auth/login`(실패 시 `INVALID_CREDENTIALS` 401), 인증 사용자 `uid` 꺼내는 방법 확립
-- [ ] 인증 실패(토큰 없음/만료/위조) 응답을 401 + `ApiResponse` 형식으로 통일 (현재 보호 경로는 Spring Security 기본 동작으로 403이 나감)
-- [ ] 테스트: 서비스 단위 + 로그인/토큰 통합 테스트
+- [x] jjwt 0.13.0 의존성, `JwtProperties`(record, `@ConfigurationProperties`+검증), `JwtTokenProvider`(생성·검증·uid 추출), `JwtAuthenticationFilter`를 `global/security`에 작성하고 `SecurityConfig` 필터 체인에 연결
+- [x] `POST /api/v1/auth/login`(`AuthService.login`, 실패 시 이메일 없음/비밀번호 불일치 모두 `INVALID_CREDENTIALS` 401), 인증 사용자 `uid`는 `@AuthenticationPrincipal Long uid`로 꺼냄
+- [x] 인증 실패(토큰 없음/만료/위조) 응답을 `JwtAuthenticationEntryPoint`로 401 `UNAUTHORIZED` + `ApiResponse` 형식으로 통일 (명세 §6에 `UNAUTHORIZED`, `NOT_SUPPORTED_HTTP_METHOD` 추가)
+- [x] `GlobalExceptionHandler`에 매핑되지 않은 경로 404 `RESOURCE_NOT_FOUND`, 지원하지 않는 메서드 405 추가 (기존에는 500)
+- [x] 테스트(AI 작성): `JwtTokenProviderTest`, `AuthServiceTest`, `AuthLoginControllerTest`, `JwtAuthenticationIntegrationTest`(테스트 전용 보호 엔드포인트 사용). 전체 31개, 변이 확인 완료
+- [x] PR #1(squash)로 `main`에 병합, CI 통과. 이후 슬라이스부터 기능 브랜치+PR 흐름 사용
+- (미구현, 필요 시 추가) 타이밍 공격 방어(이메일 없을 때 더미 해시 비교), 403 `AccessDeniedHandler`(역할이 생기는 S4에서), 로그인 시도 횟수 제한
 
 ### S3. Address — 1:N 연관관계 학습
 - [ ] `Address`(`@ManyToOne User`) + 등록/목록 API, 연관관계 주인·지연로딩 학습
@@ -135,7 +138,8 @@
 - **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ `discountRate`는 기본가·할인가로 계산 가능한 파생값(저장 여부 결정) ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한은 엔티티 초안 기준 가정값
 - **(결정, 2026-10-10) 통합 테스트 DB:** 현재 H2(인메모리). 락·격리 수준·제약 동작이 MySQL과 다르므로 **S5 시작 전에 Testcontainers(MySQL)로 전환**한다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
 - **(알려진 한계) 검증 실패 응답에 필드별 상세 없음:** `INVALID_INPUT`의 `message`가 고정 문구라 어느 필드가 왜 틀렸는지 응답으로 알 수 없다. 명세상 `code`/`message`만 정의되어 있어 현재는 명세대로 동작하며, 프론트 연동 시 필요하면 필드 오류 목록을 추가한다.
-- **(S2에서 해결) 인증 실패 시 403:** 토큰 없는 보호 경로 접근이 기본 동작(403)이다. `AuthenticationEntryPoint`로 401 + `ApiResponse`로 통일할 것.
+- **(해결됨, 2026-10-15) 인증 실패 시 403:** `JwtAuthenticationEntryPoint`로 401 `UNAUTHORIZED` + `ApiResponse`로 통일. 권한 부족(403) 처리는 역할이 생기는 S4에서 `AccessDeniedHandler`로 추가한다.
+- **(작업 방식, 2026-10-14) Git 흐름:** 슬라이스당 기능 브랜치(`feature/s3-address` 등) → PR → CI 통과 확인 → squash 병합. CI 결과는 `gh run list --commit <SHA>`로 확인하고, 푸시 전 `git show :<파일>`로 스테이징 내용이 비어 있지 않은지 점검한다. 테스트 코드는 AI가 작성한다(2026-10-13).
 - **(운영 전 조치) 개발용 값:** `docker-compose.yml`·`application.yml`의 DB 비밀번호(`apppassword` 등)는 개발용이다. 저장소를 Public으로 전환하거나 배포하기 전에 환경변수/시크릿으로 분리하고, 커밋 작성자 이메일 공개 여부도 확인할 것. `HomeController`와 swagger 노출도 운영에서는 제외.
 - **(작업 습관) 푸시 전 커밋 내용 확인:** `git status`의 `AM`/`MM`(스테이징과 작업본이 다름) 표시를 확인하고, 푸시 전에 `git show HEAD:<파일>`로 실제 커밋된 내용을 본다. (CI 파일이 빈 상태로 올라가 0초 만에 실패한 적 있음, 2026-10-10)
 - **(해결됨, 2026-09-30) springdoc 버전:** Boot 4.0.6에 맞춰 2.6.0 → 3.1.1로 상향, `bootRun`에서 `/api-docs` 200 응답 확인.
