@@ -68,10 +68,13 @@ class JwtTokenProviderTest {
     @Test
     @DisplayName("내용을 바꾼 토큰은 유효하지 않다 (서명 불일치)")
     void validateToken_tampered_returnsFalse() {
-        // given: 정상 토큰의 서명 부분 마지막 글자를 바꿈
+        // given: 정상 토큰의 서명 부분 "첫" 글자를 바꿈
+        // (마지막 글자는 base64 패딩 비트 때문에 바꿔도 같은 서명으로 해석될 수 있어 실행마다 결과가 달라진다)
         String token = jwtTokenProvider.createToken(42L);
-        char last = token.charAt(token.length() - 1);
-        String tampered = token.substring(0, token.length() - 1) + (last == 'A' ? 'B' : 'A');
+        int signatureStart = token.lastIndexOf('.') + 1;
+        char first = token.charAt(signatureStart);
+        String tampered = token.substring(0, signatureStart) + (first == 'A' ? 'B' : 'A')
+                + token.substring(signatureStart + 1);
 
         // when & then
         assertThat(jwtTokenProvider.validateToken(tampered)).isFalse();

@@ -547,5 +547,7 @@
 | **403 Forbidden** | `FORBIDDEN_ACCESS` | "해당 리소스에 접근할 권한이 없습니다." | 타인의 주문 조회 시도 또는 판매자/관리자 전용 API 무단 접근 |
 | **400 Bad Request** | `INVALID_INPUT` | "요청 값이 올바르지 않습니다." | 요청 본문/파라미터 검증 실패 (형식 오류, 필수값 누락 등) |
 | **401 Unauthorized** | `INVALID_CREDENTIALS` | "이메일 또는 비밀번호가 올바르지 않습니다." | 로그인 시 이메일 미존재 또는 비밀번호 불일치 (어느 쪽이 틀렸는지는 구분해 알리지 않음) |
+| **401 Unauthorized** | `UNAUTHORIZED` | "인증이 필요합니다." | 인증이 필요한 API에 토큰이 없거나 만료·위조된 토큰으로 접근 (만료와 위조는 구분하지 않음) |
+| **405 Method Not Allowed** | `NOT_SUPPORTED_HTTP_METHOD` | "지원되지 않는 HTTP 메서드입니다." | 해당 경로가 지원하지 않는 HTTP 메서드로 요청 (예: `GET /api/v1/auth/login`) |
 | **409 Conflict** | `DUPLICATE_EMAIL` | "이미 사용 중인 이메일입니다." | 이미 가입된 이메일로 회원가입 시도 |
 | **500 Internal Server Error** | `INTERNAL_SERVER_ERROR` | "서버 내부 오류가 발생했습니다." | 예상치 못한 서버 예외 (상세 원인은 응답에 노출하지 않고 서버 로그에만 기록) |

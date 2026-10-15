@@ -5,9 +5,11 @@ import com.groupbuying.common.response.ErrorDetail;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
 @RestControllerAdvice
@@ -25,8 +27,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
         ErrorCode errorCode = e.getErrorCode();
         return toResponseEntity(errorCode);
-                // ResponseEntity.status(errorCode.getStatus()) : HttpStatus는 ErrorCode 안에 있음
-                //.body(ApiResponse.fail(detail)); : ErrorDetail은 toResponseEntity 안에 있음
     }
 
     // (2) @Valid 검증 실패 → INVALID_INPUT
@@ -35,11 +35,27 @@ public class GlobalExceptionHandler {
         return toResponseEntity(ErrorCode.INVALID_INPUT);
     }
 
+    // 깨진 Http 메세지
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleHttpMessageValidation(HttpMessageNotReadableException e) {
         return toResponseEntity(ErrorCode.INVALID_INPUT);
     }
 
+    // 유효하지 않은 uid/oid/gid 사용
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotFound(NoResourceFoundException e) {
+        log.error("Resources are not found", e);
+        return toResponseEntity(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    // 지원하지 않는 HTTP 메서드
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleHttpMethodSupport(HttpRequestMethodNotSupportedException e) {
+        log.error("That GET/PUT/POST/DELETE method is not supported", e);
+        return toResponseEntity(ErrorCode.NOT_SUPPORTED_HTTP_METHOD);
+    }
+
+    // ******************************
     // (4) 그 밖의 모든 예외 → 500
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
