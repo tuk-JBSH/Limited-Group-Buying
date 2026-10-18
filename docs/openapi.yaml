@@ -141,6 +141,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AddressResponseEnvelope'
+        '400':
+          description: 유효성 검증 실패 (address 누락·공백·255자 초과)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -753,6 +759,8 @@ components:
       properties:
         address:
           type: string
+          minLength: 1
+          maxLength: 255
           example: "서울특별시 강남구 테헤란로 123 4층"
 
     AddressResponse:
@@ -762,10 +770,6 @@ components:
           type: integer
           format: int64
           example: 101
-        uid:
-          type: integer
-          format: int64
-          example: 1
         address:
           type: string
           example: "서울특별시 강남구 테헤란로 123 4층"
