@@ -157,6 +157,7 @@ erDiagram
         varchar name "사용자 이름"
         varchar email "사용자 이메일 (로그인 ID, UNIQUE)"
         varchar password "비밀번호 (해시 저장, 응답에 노출 금지)"
+        varchar role "역할 (USER/SELLER, 기본 USER)"
         datetime created_at "가입 일시"
     }
 
@@ -182,6 +183,7 @@ erDiagram
     }
 
     PRODUCT_SELLER {
+        bigint id PK "취급 관계 고유 식별자 (대리 키, sid+pid는 UNIQUE)"
         bigint sid FK "판매자 식별자"
         bigint pid FK "상품 식별자"
     }
@@ -241,11 +243,11 @@ erDiagram
 
 | 구분 | 엔티티 / 속성명 (ERD) | 한글 비즈니스 명칭 | 설명 및 비즈니스 규칙 |
 | :--- | :--- | :--- | :--- |
-| **USER** | `uid`, `name`, `email`, `password`, `created_at` | 사용자 (회원) | 시스템의 기본 회원 엔티티. 주문 및 배송지를 소유 |
-| **SELLER** | `sid`, `uid`, `business_num`, `store_name` | 판매자 | `USER`가 사업자 정보를 등록하여 확장된 판매자 엔티티 (1:0..1) |
+| **USER** | `uid`, `name`, `email`, `password`, `role`, `created_at` | 사용자 (회원) | 시스템의 기본 회원 엔티티. 주문 및 배송지를 소유. `role`은 `USER`(기본)/`SELLER`이며 판매자 등록 시 `SELLER`로 변경 |
+| **SELLER** | `sid`, `uid`, `business_num`, `store_name` | 판매자 | `USER`가 사업자 정보를 등록하여 확장된 판매자 엔티티 (1:0..1). `business_num`은 `123-45-67890` 형식·UNIQUE, `store_name`은 필수·최대 100자(가정값) |
 | **ADDRESS** | `address_num`, `uid`, `address` | 배송지 주소 | 사용자가 등록한 배송지 정보 (1:N). `address`는 필수, 최대 255자(2026-10-15 가정값). 등록 개수·중복 제한 없음 |
-| **PRODUCT** | `pid`, `name`, `category`, `base_price`, `description` | 상품 | 판매 대상 원본 상품 정보 (이름, 분류, 정가, 설명) |
-| **PRODUCT_SELLER** | `sid`, `pid` | 판매자 취급 상품 | 판매자와 상품 간의 다대다(M:N) 매핑 테이블 |
+| **PRODUCT** | `pid`, `name`, `category`, `base_price`, `description` | 상품 | 판매 대상 원본 상품 정보 (이름, 분류, 정가, 설명). `name` 필수·100자, `base_price` 1 이상, `description` 선택·1000자(가정값) |
+| **PRODUCT_SELLER** | `id`, `sid`, `pid` | 판매자 취급 상품 | 판매자와 상품 간의 다대다(M:N) 매핑 테이블. 같은 상품을 여러 판매자가 취급할 수 있으며(예: 같은 모델을 A·B 유통사가 판매), `(sid, pid)`는 UNIQUE |
 | **GROUPBUYING** | `gid`, `sid`, `pid`, `round` | 공동구매 | 특정 상품에 대해 판매자가 오픈한 공동구매 이벤트 단위 |
 | | `qty_limited` | 한정 판매 수량 | 공동구매에 할당된 전체 목표/한정 수량 |
 | | `qty_sold` | 누적 판매 수량 | 현재까지 주문 생성으로 선차감된 누적 수량 (잔여 재고 = `qty_limited - qty_sold`) |

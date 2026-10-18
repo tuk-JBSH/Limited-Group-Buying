@@ -109,7 +109,7 @@
 - [x] `GlobalExceptionHandler`에 매핑되지 않은 경로 404 `RESOURCE_NOT_FOUND`, 지원하지 않는 메서드 405 추가 (기존에는 500)
 - [x] 테스트(AI 작성): `JwtTokenProviderTest`, `AuthServiceTest`, `AuthLoginControllerTest`, `JwtAuthenticationIntegrationTest`(테스트 전용 보호 엔드포인트 사용). 전체 31개, 변이 확인 완료
 - [x] PR #1(squash)로 `main`에 병합, CI 통과. 이후 슬라이스부터 기능 브랜치+PR 흐름 사용
-- (미구현, 필요 시 추가) 타이밍 공격 방어(이메일 없을 때 더미 해시 비교), 403 `AccessDeniedHandler`(역할이 생기는 S4에서), 로그인 시도 횟수 제한
+- (미구현, 필요 시 추가) 타이밍 공격 방어(이메일 없을 때 더미 해시 비교), 403 `AccessDeniedHandler`(S4에서 구현), 로그인 시도 횟수 제한
 
 ### S3. Address — 1:N 연관관계 학습 — 완료 (2026-10-18, PR #2)
 - [x] (시작 전 결정, 2026-10-15) 범위는 명세대로 **등록·목록만**(수정·삭제는 필요 시 추가) / 응답 DTO 하나로 통일하고 **`uid` 제외**(`addressNum`, `address`, 본인 리소스라 JWT로 충분) / `address` 필수·최대 255자(가정값) / 개수·중복 제한 없음 / 실패 응답 `400 INVALID_INPUT`·`401 UNAUTHORIZED` 추가 / URL은 `/api/v1/users/addresses` 유지(컬렉션은 복수형, `/orders`·`/users/sellers`와 일관) / 주문의 `deliveryAddress`는 문자열 스냅샷이라 `Address`를 참조하지 않음 → 명세 §2.4~2.5, openapi, requirements ADDRESS 행에 반영
@@ -119,8 +119,14 @@
 - [x] 테스트(AI 작성): 서비스 단위 + 통합(등록 201, 검증 400, 토큰 없음 401, **다른 사용자의 배송지가 보이지 않음**)
 - (결과) `Address`/`AddressRepository`(`findAllByUserUidOrderByAddressNumAsc`)/`AddressService`/`AddressController`(`@AuthenticationPrincipal Long uid`), `UnauthorizedException`(토큰은 유효하나 사용자가 없을 때 401). 테스트 13개(서비스 4·통합 9, 사용자 격리·정렬·경계값 포함), 변이 확인 완료. 파생 쿼리 이름이 길어지면 `@Query`, 동적 조건이 생기는 S5에서 QueryDSL 도입 여부 검토(Boot 4/Hibernate 7 호환성 먼저 확인).
 
-### S4. Seller / Product — 1:0..1, M:N 학습
-- [ ] `Seller`(`@OneToOne`), `Product`(+`category`), `ProductSeller`(중간 엔티티) + 판매자 등록·상품 등록 API
+### S4. Seller / Product — 1:0..1, M:N 학습 (브랜치 `feature/s4-seller-product`)
+- [x] (시작 전 결정, 2026-10-19) **역할은 DB(`USER.role`: `USER`/`SELLER`)가 기준이고 로그인 시 JWT의 `role` 클레임에 담는다**(요청마다 DB 조회 없음 → S8 커넥션 풀 측정 오염 방지, 판매자 등록 후 **재로그인 필요**를 명세에 명시). 판매자 전용 API는 시큐리티 권한(`hasRole('SELLER')`)으로 막고 `AccessDeniedHandler`로 403 `FORBIDDEN_ACCESS`를 `ApiResponse`로 응답 / 판매자 등록 응답에서 `uid` 제거 / 검증 가정값: `businessNum` `123-45-67890` 형식, `storeName` 필수·100자, 상품 `name` 필수·100자, `category` 필수(`ALBUM`/`GOODS`), `basePrice` 1 이상, `description` 선택·1000자 / 새 에러 코드 `ALREADY_SELLER`(409), `DUPLICATE_BUSINESS_NUM`(409) / `PRODUCT_SELLER`는 대리 키 `id` + `(sid, pid)` UNIQUE / 상품 조회 API는 범위 밖(S5 공동구매 조회에 포함) / 상품 등록은 신규 상품 + 요청자 매핑만(기존 상품을 다른 판매자가 취급 목록에 추가하는 API는 범위 밖, 같은 상품을 각자 등록하면 중복 상품이 생기는 한계) → 명세 §2.2~2.3·§3.1·§6, openapi, requirements에 반영
+- [ ] `Role` enum + `User.role` 컬럼(기본 `USER`), 로그인 시 토큰에 `role` 클레임 추가(`JwtTokenProvider`), `JwtAuthenticationFilter`가 클레임을 권한(`ROLE_*`)으로 설정
+- [ ] `AccessDeniedHandler`(403 `FORBIDDEN_ACCESS` + `ApiResponse`)와 `SecurityConfig`의 경로별 권한(`/api/v1/products` 등은 `SELLER`)
+- [ ] `Seller`(`@OneToOne User`, UNIQUE 외래키) + `SellerRepository` + 판매자 등록 서비스·API(`POST /api/v1/users/sellers`, 등록 시 `role`을 `SELLER`로 변경)
+- [ ] `Product`(+`ProductCategory` enum, `@Enumerated(STRING)`), `ProductSeller`(중간 엔티티) + 상품 등록 서비스·API(`POST /api/v1/products`, 상품과 취급 관계를 한 트랜잭션으로 저장)
+- [ ] 테스트(AI 작성): 서비스 단위 + 통합(판매자 등록 201/409/400, 재로그인 전 토큰은 `USER`라 상품 등록 403, 재로그인 후 201, 비판매자 403, 취급 관계 저장)
+- (주의) 개발용 MySQL의 `users` 테이블에 `role` 컬럼을 NOT NULL로 추가하면 기존 행(`ddl-auto: update`)이 문제될 수 있음 → 개발 DB 데이터는 테스트용이라 컨테이너 볼륨을 초기화하거나 기존 행에 `USER`를 채움(Flyway 도입 전의 한계)
 
 ### S5. GroupBuying — 비즈니스 메서드 + 상태 머신
 - [ ] `GroupBuying` + `GroupBuyingStatus`, 재고(`qty_limited`/`qty_sold`)·판매기간 메서드, 개설/목록/상세 API (목록은 페이징 도입)

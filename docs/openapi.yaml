@@ -110,10 +110,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SellerResponseEnvelope'
+        '400':
+          description: 유효성 검증 실패 (businessNum 형식, storeName 누락·100자 초과)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: 이미 판매자로 등록된 사용자이거나 중복된 사업자번호
+          description: 이미 판매자로 등록된 사용자(ALREADY_SELLER)이거나 중복된 사업자등록번호(DUPLICATE_BUSINESS_NUM)
           content:
             application/json:
               schema:
@@ -227,6 +233,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductResponseEnvelope'
+        '400':
+          description: 유효성 검증 실패 (name, category, basePrice, description)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -716,19 +728,18 @@ components:
       properties:
         businessNum:
           type: string
+          pattern: '^\d{3}-\d{2}-\d{5}$'
           example: "123-45-67890"
         storeName:
           type: string
+          minLength: 1
+          maxLength: 100
           example: "테크스토어"
 
     SellerResponse:
       type: object
       properties:
         sid:
-          type: integer
-          format: int64
-          example: 1
-        uid:
           type: integer
           format: int64
           example: 1
@@ -807,10 +818,13 @@ components:
       type: object
       required:
         - name
+        - category
         - basePrice
       properties:
         name:
           type: string
+          minLength: 1
+          maxLength: 100
           example: "아티스트 한정판 LP 앨범"
         category:
           type: string
@@ -818,9 +832,11 @@ components:
           example: "ALBUM"
         basePrice:
           type: integer
+          minimum: 1
           example: 150000
         description:
           type: string
+          maxLength: 1000
           example: "180g 블랙 비닐 한정판 LP, 시리얼 넘버링 포함"
 
     ProductResponse:
