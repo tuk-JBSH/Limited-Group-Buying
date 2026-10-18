@@ -111,12 +111,13 @@
 - [x] PR #1(squash)로 `main`에 병합, CI 통과. 이후 슬라이스부터 기능 브랜치+PR 흐름 사용
 - (미구현, 필요 시 추가) 타이밍 공격 방어(이메일 없을 때 더미 해시 비교), 403 `AccessDeniedHandler`(역할이 생기는 S4에서), 로그인 시도 횟수 제한
 
-### S3. Address — 1:N 연관관계 학습 (브랜치 `feature/s3-address`)
+### S3. Address — 1:N 연관관계 학습 — 완료 (2026-10-18, PR #2)
 - [x] (시작 전 결정, 2026-10-15) 범위는 명세대로 **등록·목록만**(수정·삭제는 필요 시 추가) / 응답 DTO 하나로 통일하고 **`uid` 제외**(`addressNum`, `address`, 본인 리소스라 JWT로 충분) / `address` 필수·최대 255자(가정값) / 개수·중복 제한 없음 / 실패 응답 `400 INVALID_INPUT`·`401 UNAUTHORIZED` 추가 / URL은 `/api/v1/users/addresses` 유지(컬렉션은 복수형, `/orders`·`/users/sellers`와 일관) / 주문의 `deliveryAddress`는 문자열 스냅샷이라 `Address`를 참조하지 않음 → 명세 §2.4~2.5, openapi, requirements ADDRESS 행에 반영
-- [ ] `Address` 엔티티(`addressNum` PK, `@ManyToOne(fetch = LAZY) User`, `address`) + `AddressRepository`(사용자별 목록 파생 쿼리)
-- [ ] `AddressRegisterRequest`/`AddressResponse` DTO, `AddressService`(JWT `uid`로 본인 배송지만 등록·조회), `AddressController`(`@AuthenticationPrincipal Long uid`)
-- [ ] 학습 포인트: 연관관계의 주인(외래키 쪽), 지연 로딩, 목록 조회의 N+1 확인
-- [ ] 테스트(AI 작성): 서비스 단위 + 통합(등록 201, 검증 400, 토큰 없음 401, **다른 사용자의 배송지가 보이지 않음**)
+- [x] `Address` 엔티티(`addressNum` PK, `@ManyToOne(fetch = LAZY) User`, `address`) + `AddressRepository`(사용자별 목록 파생 쿼리)
+- [x] `AddressRegisterRequest`/`AddressResponse` DTO, `AddressService`(JWT `uid`로 본인 배송지만 등록·조회), `AddressController`(`@AuthenticationPrincipal Long uid`)
+- [x] 학습 포인트: 연관관계의 주인(외래키 쪽), 지연 로딩, 목록 조회의 N+1 확인
+- [x] 테스트(AI 작성): 서비스 단위 + 통합(등록 201, 검증 400, 토큰 없음 401, **다른 사용자의 배송지가 보이지 않음**)
+- (결과) `Address`/`AddressRepository`(`findAllByUserUidOrderByAddressNumAsc`)/`AddressService`/`AddressController`(`@AuthenticationPrincipal Long uid`), `UnauthorizedException`(토큰은 유효하나 사용자가 없을 때 401). 테스트 13개(서비스 4·통합 9, 사용자 격리·정렬·경계값 포함), 변이 확인 완료. 파생 쿼리 이름이 길어지면 `@Query`, 동적 조건이 생기는 S5에서 QueryDSL 도입 여부 검토(Boot 4/Hibernate 7 호환성 먼저 확인).
 
 ### S4. Seller / Product — 1:0..1, M:N 학습
 - [ ] `Seller`(`@OneToOne`), `Product`(+`category`), `ProductSeller`(중간 엔티티) + 판매자 등록·상품 등록 API
