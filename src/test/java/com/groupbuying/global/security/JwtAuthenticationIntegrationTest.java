@@ -1,5 +1,6 @@
 package com.groupbuying.global.security;
 
+import com.groupbuying.domain.user.Role;
 import com.groupbuying.common.exception.ErrorCode;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -47,6 +48,11 @@ class JwtAuthenticationIntegrationTest {
         Long me(@AuthenticationPrincipal Long uid) {
             return uid;
         }
+
+        @GetMapping("/api/v1/test/authorities")
+        java.util.List<String> authorities(org.springframework.security.core.Authentication authentication) {
+            return authentication.getAuthorities().stream().map(a -> a.getAuthority()).toList();
+        }
     }
 
     private String bearer(String token) {
@@ -70,7 +76,7 @@ class JwtAuthenticationIntegrationTest {
     @Test
     @DisplayName("유효한 토큰이면 인증되고, 컨트롤러가 토큰의 uid를 받는다")
     void protectedPath_withValidToken_passesWithUid() throws Exception {
-        String token = jwtTokenProvider.createToken(42L);
+        String token = jwtTokenProvider.createToken(42L, Role.USER);
 
         mockMvc.perform(get(PROTECTED_URL).header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
@@ -111,7 +117,7 @@ class JwtAuthenticationIntegrationTest {
     @Test
     @DisplayName("Bearer 접두어가 없는 헤더는 토큰으로 인정하지 않아 401")
     void protectedPath_withoutBearerPrefix_returns401() throws Exception {
-        String token = jwtTokenProvider.createToken(42L);
+        String token = jwtTokenProvider.createToken(42L, Role.USER);
 
         assertUnauthorized(mockMvc.perform(get(PROTECTED_URL).header(HttpHeaders.AUTHORIZATION, token)));
     }
@@ -143,7 +149,7 @@ class JwtAuthenticationIntegrationTest {
     @Test
     @DisplayName("인증된 요청이 매핑되지 않은 경로로 가면 500이 아니라 404 RESOURCE_NOT_FOUND")
     void authenticatedRequest_toUnmappedPath_returns404() throws Exception {
-        String token = jwtTokenProvider.createToken(42L);
+        String token = jwtTokenProvider.createToken(42L, Role.USER);
 
         mockMvc.perform(get("/api/v1/no-such-path").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isNotFound())
@@ -158,5 +164,35 @@ class JwtAuthenticationIntegrationTest {
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value(ErrorCode.NOT_SUPPORTED_HTTP_METHOD.name()));
+    }
+
+    @Test
+    @DisplayName("토큰의 role 클레임이 시큐리티 권한(ROLE_*)으로 설정된다")
+    void filter_setsAuthoritiesFromRoleClaim() throws Exception {
+        mockMvc.perform(get("/api/v1/test/authorities")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createToken(1L, Role.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0]").value("ROLE_USER"));
+
+        mockMvc.perform(get("/api/v1/test/authorities")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createToken(2L, Role.SELLER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]").value("ROLE_SELLER"));
+    }
+
+    @Test
+    @DisplayName("role 클레임이 없거나 알 수 없는 토큰은 서버 오류가 아니라 401 UNAUTHORIZED")
+    void protectedPath_withInvalidRoleClaim_returns401() throws Exception {
+        SecretKey key = Keys.hmacShaKeyFor(jwtProperties.secret().getBytes(StandardCharsets.UTF_8));
+        String withoutRole = Jwts.builder().subject("42")
+                .issuedAt(new Date()).expiration(new Date(System.currentTimeMillis() + 3_600_000))
+                .signWith(key).compact();
+        String unknownRole = Jwts.builder().subject("42").claim("role", "ADMIN")
+                .issuedAt(new Date()).expiration(new Date(System.currentTimeMillis() + 3_600_000))
+                .signWith(key).compact();
+
+        assertUnauthorized(mockMvc.perform(get(PROTECTED_URL).header(HttpHeaders.AUTHORIZATION, bearer(withoutRole))));
+        assertUnauthorized(mockMvc.perform(get(PROTECTED_URL).header(HttpHeaders.AUTHORIZATION, bearer(unknownRole))));
     }
 }

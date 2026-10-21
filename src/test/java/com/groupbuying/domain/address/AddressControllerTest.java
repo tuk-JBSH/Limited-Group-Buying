@@ -1,5 +1,6 @@
 package com.groupbuying.domain.address;
 
+import com.groupbuying.domain.user.Role;
 import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.address.dto.AddressRegisterRequest;
 import com.groupbuying.domain.user.User;
@@ -45,7 +46,7 @@ class AddressControllerTest {
     }
 
     private String bearer(Long uid) {
-        return "Bearer " + jwtTokenProvider.createToken(uid);
+        return "Bearer " + jwtTokenProvider.createToken(uid, Role.USER);
     }
 
     private ResultActions register(Long uid, String address) throws Exception {

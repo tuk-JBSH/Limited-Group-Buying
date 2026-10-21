@@ -26,11 +26,20 @@ public class User {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(nullable = false)
+    @Getter
+    @Enumerated(EnumType.STRING)
+    private Role role;
+
     @Builder
-    private User(String email, String password, String name) {
+    private User(String email, String password, String name, Role role) {
         this.email = email;
         this.password = password;
         this.name = name;
+        this.role = (role == null) ? Role.USER : role;
+    }
+    public void becomeSeller() {
+        this.role = Role.SELLER;
     }
 
     @PrePersist

@@ -1,5 +1,6 @@
 package com.groupbuying.global.security;
 
+import com.groupbuying.domain.user.Role;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +34,7 @@ class JwtTokenProviderTest {
         Long uid = 42L;
 
         // when
-        String token = jwtTokenProvider.createToken(uid);
+        String token = jwtTokenProvider.createToken(uid, Role.USER);
 
         // then
         assertThat(jwtTokenProvider.validateToken(token)).isTrue();
@@ -59,7 +60,7 @@ class JwtTokenProviderTest {
     void validateToken_expired_returnsFalse() {
         // given: 만료 시간을 음수로 줘서 발급 즉시 만료된 토큰을 만든다
         JwtTokenProvider expiredProvider = new JwtTokenProvider(new JwtProperties(SECRET, -10));
-        String expired = expiredProvider.createToken(42L);
+        String expired = expiredProvider.createToken(42L, Role.USER);
 
         // when & then
         assertThat(jwtTokenProvider.validateToken(expired)).isFalse();
@@ -70,7 +71,7 @@ class JwtTokenProviderTest {
     void validateToken_tampered_returnsFalse() {
         // given: 정상 토큰의 서명 부분 "첫" 글자를 바꿈
         // (마지막 글자는 base64 패딩 비트 때문에 바꿔도 같은 서명으로 해석될 수 있어 실행마다 결과가 달라진다)
-        String token = jwtTokenProvider.createToken(42L);
+        String token = jwtTokenProvider.createToken(42L, Role.USER);
         int signatureStart = token.lastIndexOf('.') + 1;
         char first = token.charAt(signatureStart);
         String tampered = token.substring(0, signatureStart) + (first == 'A' ? 'B' : 'A')
@@ -92,5 +93,41 @@ class JwtTokenProviderTest {
     void getUid_invalidToken_throwsException() {
         assertThatThrownBy(() -> jwtTokenProvider.getUid("not-a-jwt"))
                 .isInstanceOf(io.jsonwebtoken.JwtException.class);
+    }
+
+    @Test
+    @DisplayName("토큰에 담은 역할(USER/SELLER)을 그대로 꺼낼 수 있다")
+    void createToken_keepsRole() {
+        String userToken = jwtTokenProvider.createToken(1L, Role.USER);
+        String sellerToken = jwtTokenProvider.createToken(2L, Role.SELLER);
+
+        assertThat(jwtTokenProvider.getRole(userToken)).isEqualTo(Role.USER);
+        assertThat(jwtTokenProvider.getRole(sellerToken)).isEqualTo(Role.SELLER);
+        assertThat(jwtTokenProvider.getUid(sellerToken)).isEqualTo(2L);
+    }
+
+    private String tokenWithRoleClaim(Object roleClaim) {
+        SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+        var builder = Jwts.builder().subject("42")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 3_600_000));
+        if (roleClaim != null) {
+            builder.claim("role", roleClaim);
+        }
+        return builder.signWith(key).compact();
+    }
+
+    @Test
+    @DisplayName("role 클레임이 없는 토큰은 서명이 맞아도 유효하지 않다 (이전에 발급된 토큰)")
+    void validateToken_withoutRoleClaim_returnsFalse() {
+        assertThat(jwtTokenProvider.validateToken(tokenWithRoleClaim(null))).isFalse();
+    }
+
+    @Test
+    @DisplayName("알 수 없는 역할 값이나 문자열이 아닌 role 클레임은 유효하지 않다")
+    void validateToken_withUnknownOrWrongTypeRole_returnsFalse() {
+        assertThat(jwtTokenProvider.validateToken(tokenWithRoleClaim("ADMIN"))).isFalse();
+        assertThat(jwtTokenProvider.validateToken(tokenWithRoleClaim("seller"))).isFalse();
+        assertThat(jwtTokenProvider.validateToken(tokenWithRoleClaim(1))).isFalse();
     }
 }
