@@ -50,9 +50,8 @@ public class JwtTokenProvider {
             String roleName = claims.get("role",  String.class);
             if(roleName != null) {
                 Role.valueOf(roleName);
-                if (roleName.equals(Role.USER.name()) || roleName.equals(Role.SELLER.name())) {
-                    return true;
-                }
+                // Role.valueOf가 예외 없이 지나갔다면 값이 USER나 SELLER
+                return true;
             }
         }
         catch (JwtException | IllegalArgumentException e){

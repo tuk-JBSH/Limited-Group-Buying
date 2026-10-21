@@ -1,5 +1,6 @@
 package com.groupbuying.global.config;
 
+import com.groupbuying.global.security.JwtAccessDeniedHandler;
 import com.groupbuying.global.security.JwtAuthenticationEntryPoint;
 import com.groupbuying.global.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
@@ -27,14 +28,17 @@ public class SecurityConfig {
     private static final String[] API_PUBLIC_PATHS = {"/api/v1/auth/**"};
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+    private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) {
         http.csrf(csrf -> csrf.disable())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .exceptionHandling(e -> e.authenticationEntryPoint(jwtAuthenticationEntryPoint))
+                .exceptionHandling(e -> e.authenticationEntryPoint(jwtAuthenticationEntryPoint)
+                        .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests((authorizeHttpRequests) ->
                         authorizeHttpRequests
+                                .requestMatchers("/api/v1/products").hasRole("SELLER")
                                 .requestMatchers(SWAGGER_PATHS).permitAll()
                                 .requestMatchers(API_PUBLIC_PATHS).permitAll()
                                 .requestMatchers("/").permitAll() // root
