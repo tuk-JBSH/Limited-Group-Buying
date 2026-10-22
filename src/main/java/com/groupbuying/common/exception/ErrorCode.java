@@ -29,13 +29,16 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다."),
     // 405: 지원되지않는 HTTP Method
-    NOT_SUPPORTED_HTTP_METHOD(HttpStatus.METHOD_NOT_ALLOWED, "지원되지 않는 HTTP 메서드입니다.");
-
+    NOT_SUPPORTED_HTTP_METHOD(HttpStatus.METHOD_NOT_ALLOWED, "지원되지 않는 HTTP 메서드입니다."),
+    // 409: 이미 등록되어 발생
+    ALREADY_SELLER(HttpStatus.CONFLICT, "이미 판매자로 등록된 사용자입니다."),
+    DUPLICATE_BUSINESS_NUM(HttpStatus.CONFLICT, "이미 등록된 사업자등록번호입니다.");
 
     /*
      * [문제]   상태코드를 숫자(409)로 쓰면 무슨 뜻인지 알기 어렵다.
-     * [필요]   상태코드에 이름을 붙여 표현하는 타입
+     * [필요]   상태코드에 이름을 붙여 표현하는 타입 -
      * [도구]   HttpStatus (org.springframework.http.HttpStatus, starter-web에 포함)
+     * More information of HttpStatus: Status name & code can be shown by Ctrl + b
      */
     private final HttpStatus status;
     private final String message;
