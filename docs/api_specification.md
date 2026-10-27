@@ -130,7 +130,7 @@
 * **토큰 정책 (2026-10-10 결정):**
   * 액세스 토큰만 발급한다 (리프레시 토큰 없음, 필요 시 확장).
   * 만료는 `expiresIn`(초) = 3600. 서명 알고리즘은 HS256, 비밀키는 환경변수로 주입한다.
-  * 토큰의 subject는 `uid`만 담는다 (역할 등 추가 클레임은 필요해지는 슬라이스에서 확장).
+  * 토큰의 subject는 `uid`이고, 역할은 `role` 클레임(`USER`/`SELLER`)으로 담는다 (2026-10-19 확정, S4). 역할의 기준은 DB(`USER.role`)이며 **로그인 시점**에 토큰에 담긴다. 판매자 등록 후에는 **다시 로그인해야** 토큰에 `SELLER`가 반영된다 (기존 토큰은 만료 시까지 `USER`).
   * `INVALID_CREDENTIALS`는 이메일 없음과 비밀번호 불일치를 구분하지 않고 같은 응답을 준다 (계정 존재 여부 노출 방지).
   * 인증이 필요한 API에서 토큰이 없거나 만료·위조된 경우 `401`을 `ApiResponse` 형식으로 응답한다.
 
@@ -144,19 +144,22 @@
   "storeName": "테크스토어"
 }
 ```
+* **검증 규칙 (2026-10-19 결정):** `businessNum`은 필수, `123-45-67890` 형식(숫자 3-2-5, 하이픈 포함). `storeName`은 필수(공백 불가), 최대 100자 (가정값).
+* **처리:** 등록 성공 시 해당 사용자의 `role`이 `SELLER`로 변경된다 (같은 트랜잭션).
 * **Response (201 Created):**
 ```json
 {
   "success": true,
   "data": {
     "sid": 1,
-    "uid": 1,
     "businessNum": "123-45-67890",
     "storeName": "테크스토어"
   },
   "error": null
 }
 ```
+* **참고:** 소유자(`uid`)는 응답에 포함하지 않는다 (본인 리소스, 배송지 응답과 동일한 원칙).
+* **실패 응답:** `400 INVALID_INPUT`, `401 UNAUTHORIZED`, `409 ALREADY_SELLER` (이미 판매자로 등록된 사용자), `409 DUPLICATE_BUSINESS_NUM` (이미 등록된 사업자등록번호)
 
 ### 2.4 [POST] 배송지 등록
 * **Endpoint:** `POST /api/v1/users/addresses`
@@ -230,6 +233,10 @@
   "error": null
 }
 ```
+* **권한:** `SELLER` 역할을 가진 사용자만 호출할 수 있다 (토큰의 `role` 클레임 기준).
+* **검증 규칙 (2026-10-19 결정):** `name` 필수·최대 100자, `category` 필수(`ALBUM`/`GOODS`), `basePrice` 필수·1 이상(정수), `description` 선택·최대 1000자 (가정값).
+* **처리:** 상품을 저장하고 요청한 판매자와의 취급 관계(`PRODUCT_SELLER`)를 함께 저장한다 (같은 트랜잭션). 상품은 판매자 여러 명이 취급할 수 있는 구조(N:M)이나, 이 API는 **신규 상품을 만들면서 요청자 한 명과만** 매핑한다. 이미 있는 상품을 다른 판매자의 취급 목록에 추가하는 API(예: `POST /api/v1/products/{pid}/sellers`)는 **시간이 남으면 구현할 예정**이며(S4 필수 범위 아님), 그 전까지는 같은 상품을 각자 등록하면 중복 상품이 생긴다.
+* **실패 응답:** `400 INVALID_INPUT`, `401 UNAUTHORIZED`, `403 FORBIDDEN_ACCESS` (`SELLER`가 아닌 사용자)
 
 ### 3.2 [POST] 공동구매 개설 (F-GB-01)
 * **Endpoint:** `POST /api/v1/groupbuyings`
@@ -554,4 +561,6 @@
 | **401 Unauthorized** | `UNAUTHORIZED` | "인증이 필요합니다." | 인증이 필요한 API에 토큰이 없거나 만료·위조된 토큰으로 접근 (만료와 위조는 구분하지 않음) |
 | **405 Method Not Allowed** | `NOT_SUPPORTED_HTTP_METHOD` | "지원되지 않는 HTTP 메서드입니다." | 해당 경로가 지원하지 않는 HTTP 메서드로 요청 (예: `GET /api/v1/auth/login`) |
 | **409 Conflict** | `DUPLICATE_EMAIL` | "이미 사용 중인 이메일입니다." | 이미 가입된 이메일로 회원가입 시도 |
+| **409 Conflict** | `ALREADY_SELLER` | "이미 판매자로 등록된 사용자입니다." | 이미 `SELLER`인 사용자가 판매자 등록을 다시 요청 |
+| **409 Conflict** | `DUPLICATE_BUSINESS_NUM` | "이미 등록된 사업자등록번호입니다." | 다른 판매자가 사용 중인 사업자등록번호로 등록 시도 |
 | **500 Internal Server Error** | `INTERNAL_SERVER_ERROR` | "서버 내부 오류가 발생했습니다." | 예상치 못한 서버 예외 (상세 원인은 응답에 노출하지 않고 서버 로그에만 기록) |

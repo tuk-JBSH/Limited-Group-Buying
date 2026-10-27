@@ -53,7 +53,7 @@ class AuthServiceTest {
         // given
         given(userRepository.findByEmail("a@abc.com")).willReturn(Optional.of(userWithUid(7L)));
         given(passwordEncoder.matches("password1", "hashed")).willReturn(true);
-        given(jwtTokenProvider.createToken(7L)).willReturn("token-value");
+        given(jwtTokenProvider.createToken(7L, Role.USER)).willReturn("token-value");
         given(jwtProperties.expirationTime()).willReturn(3600L);
 
         // when
@@ -74,7 +74,7 @@ class AuthServiceTest {
         // when & then
         assertThatThrownBy(() -> authService.login(request("none@abc.com", "password1")))
                 .isInstanceOf(InvalidCredentialsException.class);
-        verify(jwtTokenProvider, never()).createToken(any());
+        verify(jwtTokenProvider, never()).createToken(any(), any());
     }
 
     @Test
@@ -87,6 +87,25 @@ class AuthServiceTest {
         // when & then
         assertThatThrownBy(() -> authService.login(request("a@abc.com", "wrong-pass1")))
                 .isInstanceOf(InvalidCredentialsException.class);
-        verify(jwtTokenProvider, never()).createToken(any());
+        verify(jwtTokenProvider, never()).createToken(any(), any());
+    }
+
+    @Test
+    @DisplayName("판매자가 로그인하면 SELLER 역할로 토큰을 만든다")
+    void login_seller_createsTokenWithSellerRole() {
+        // given
+        User seller = userWithUid(8L);
+        seller.becomeSeller();
+        given(userRepository.findByEmail("a@abc.com")).willReturn(Optional.of(seller));
+        given(passwordEncoder.matches("password1", "hashed")).willReturn(true);
+        given(jwtTokenProvider.createToken(8L, Role.SELLER)).willReturn("seller-token");
+        given(jwtProperties.expirationTime()).willReturn(3600L);
+
+        // when
+        LoginResponse response = authService.login(request("a@abc.com", "password1"));
+
+        // then
+        assertThat(response.getAccessToken()).isEqualTo("seller-token");
+        verify(jwtTokenProvider).createToken(8L, Role.SELLER);
     }
 }

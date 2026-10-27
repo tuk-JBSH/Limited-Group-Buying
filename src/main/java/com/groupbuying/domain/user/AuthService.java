@@ -38,11 +38,12 @@ public class AuthService {
         // 사용자가 입력한 raw password와 해시를 비교
         User userDetails = getUserByEmail(email);
         long uid = userDetails.getUid();
+        Role role = userDetails.getRole();
 
         matchPassword(password, userDetails.getPassword());
         // 효율: pw 비교 후 토큰 생성.
 
-        String token = jwtTokenProvider.createToken(uid);
+        String token = jwtTokenProvider.createToken(uid, role);
         long expiresIn = jwtProperties.expirationTime();
 
         return LoginResponse.of(token, expiresIn);

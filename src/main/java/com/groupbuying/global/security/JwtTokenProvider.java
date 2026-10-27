@@ -1,5 +1,6 @@
 package com.groupbuying.global.security;
 
+import com.groupbuying.domain.user.Role;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -27,10 +28,11 @@ public class JwtTokenProvider {
     }
 
     // 헤더, 내용, 서명
-    public String createToken(Long uid) {
+    public String createToken(Long uid, Role role) {
         Date start = new Date();
         Date end =  new Date(start.getTime() + expirationTime * MILLIS_PER_SECOND);
-        return Jwts.builder().subject(String.valueOf(uid))
+
+        return Jwts.builder().subject(String.valueOf(uid)).claim("role", role.name())
                 .issuedAt(start).expiration(end).signWith(key).compact();
     }
 
@@ -44,18 +46,29 @@ public class JwtTokenProvider {
                 return false;
             }
             // JwtException -> 토큰 만료 또는 손상된 토큰에 대한 예외 클래스
-            getPayload(token);
+            Claims claims = getPayload(token);
+            String roleName = claims.get("role",  String.class);
+            if(roleName != null) {
+                Role.valueOf(roleName);
+                // Role.valueOf가 예외 없이 지나갔다면 값이 USER나 SELLER
+                return true;
+            }
         }
         catch (JwtException | IllegalArgumentException e){
             log.warn("에러: {}", e.getMessage());
             return false;
         }
-        return true;
+        return false;
     }
 
     public Long getUid(String token) {
         // JwtException -> 토큰 만료 또는 손상된 토큰에 대한 예외 클래스
         String uid = getPayload(token).getSubject();
         return Long.valueOf(uid);
+    }
+
+    public Role getRole(String token) {
+        String role = getPayload(token).get("role", String.class);
+        return  Role.valueOf(role);
     }
 }
