@@ -54,7 +54,7 @@ sequenceDiagram
 
 ### 2.2 상품 및 공동구매 (Product & Group Buying)
 * 판매자(`SELLER`)는 판매할 상품(**PRODUCT**) 정보(상품명 `name`, 분류 `category`(`ALBUM`, `GOODS`), 기본가 `base_price`, 설명 `description`)를 등록하고, 취급 상품 목록(**PRODUCT_SELLER**)에 매핑할 수 있다.
-* 판매자는 취급 상품에 대해 **회차(`round`)**, **한정 판매 수량(`qty_limited`)**, **공동구매 할인가(`price_groupbuying`)**, **할인율(`discount_rate`)**, **판매 시작 일시(`start_at`)**, **판매 종료 일시(`end_at`)**를 설정하여 공동구매(**GROUPBUYING**)를 개설한다.
+* 판매자는 취급 상품에 대해 **회차(`round`)**, **한정 판매 수량(`qty_limited`)**, **공동구매 할인가(`price_groupbuying`)**, **판매 시작 일시(`start_at`)**, **판매 종료 일시(`end_at`)**를 설정하여 공동구매(**GROUPBUYING**)를 개설한다. 할인율(`discount_rate`)은 기본가와 할인가로 서버가 계산해 저장한다.
 * 구매자(`USER`)는 진행 상태(`status`: `UPCOMING`, `ONGOING`, `SOLD_OUT`, `ENDED`)별 공동구매 목록을 조회하고 상세 정보(남은 잔여 수량 `qty_limited - qty_sold`, 할인율, 마감 일시)를 확인할 수 있다.
 * 공동구매는 오픈 시각(`start_at`) 이전에는 주문할 수 없으며, 마감 시각(`end_at`) 도달 또는 재고 소진(`qty_sold >= qty_limited`) 시 신규 주문이 마감된다.
 
@@ -248,13 +248,13 @@ erDiagram
 | **ADDRESS** | `address_num`, `uid`, `address` | 배송지 주소 | 사용자가 등록한 배송지 정보 (1:N). `address`는 필수, 최대 255자(2026-10-15 가정값). 등록 개수·중복 제한 없음 |
 | **PRODUCT** | `pid`, `name`, `category`, `base_price`, `description` | 상품 | 판매 대상 원본 상품 정보 (이름, 분류, 정가, 설명). `name` 필수·100자, `base_price` 1 이상, `description` 선택·1000자(가정값) |
 | **PRODUCT_SELLER** | `id`, `sid`, `pid` | 판매자 취급 상품 | 판매자와 상품 간의 다대다(M:N) 매핑 테이블. 같은 상품을 여러 판매자가 취급할 수 있으며(예: 같은 모델을 A·B 유통사가 판매), `(sid, pid)`는 UNIQUE |
-| **GROUPBUYING** | `gid`, `sid`, `pid`, `round` | 공동구매 | 특정 상품에 대해 판매자가 오픈한 공동구매 이벤트 단위 |
+| **GROUPBUYING** | `gid`, `sid`, `pid`, `round` | 공동구매 | 특정 상품에 대해 판매자가 오픈한 공동구매 이벤트 단위. `(sid, pid, round)`는 UNIQUE이며 판매자는 **자신이 취급하는 상품**(`PRODUCT_SELLER`)에 대해서만 개설할 수 있음 |
 | | `qty_limited` | 한정 판매 수량 | 공동구매에 할당된 전체 목표/한정 수량 |
 | | `qty_sold` | 누적 판매 수량 | 현재까지 주문 생성으로 선차감된 누적 수량 (잔여 재고 = `qty_limited - qty_sold`) |
 | | `price_groupbuying` | 공동구매 할인가 | 공동구매 시 적용되는 할인 판매 가격 |
-| | `discount_rate` | 할인율 | 정가(`base_price`) 대비 할인 비율 |
+| | `discount_rate` | 할인율 | 정가(`base_price`) 대비 할인 비율. 개설 시 `(base_price - price_groupbuying) / base_price × 100`을 소수 첫째 자리로 반올림해 서버가 계산·저장 |
 | | `start_at`, `end_at` | 판매 시작/종료 일시 | 공동구매 오픈 및 마감 시각 |
-| | `status` | 공동구매 진행 상태 | `UPCOMING`(오픈전), `ONGOING`(진행중), `SOLD_OUT`(품절), `ENDED`(마감) |
+| | `status` | 공동구매 진행 상태 | `UPCOMING`(오픈전), `ONGOING`(진행중), `SOLD_OUT`(품절), `ENDED`(마감). 조회 시 현재 시각과 재고로 계산한 유효 상태를 응답한다(`ENDED` > `SOLD_OUT` > `UPCOMING` > `ONGOING` 순으로 판정) |
 | **ORDER** | `oid`, `gid`, `uid` | 주문 | 구매자가 특정 공동구매에 대해 생성한 주문 건 |
 | | `delivery_address` | 배송지 주소 | 주문 시점에 스냅샷으로 저장된 배송지 |
 | | `qty` | 주문 수량 | 해당 주문에서 구매하는 수량 |

@@ -130,8 +130,15 @@
 - (주의) 개발용 MySQL의 `users` 테이블에 `role` 컬럼을 NOT NULL로 추가하면 기존 행(`ddl-auto: update`)이 문제될 수 있음 → 개발 DB 데이터는 테스트용이라 컨테이너 볼륨을 초기화하거나 기존 행에 `USER`를 채움(Flyway 도입 전의 한계)
 - (결과) `Role`/`User.role`/`becomeSeller()`, JWT `role` 클레임(없거나 모르는 값이면 `validateToken`이 false → 401), 필터의 `ROLE_*` 권한, `JwtAccessDeniedHandler`, `SecurityConfig`의 `/api/v1/products` `SELLER` 규칙, `Seller`(`@OneToOne`, `uid`·`businessNum` UNIQUE)·판매자 등록 API(`existsByUserUid`·`existsByBusinessNum` 확인 + 유일 제약 위반 변환), `Product`/`ProductCategory`/`ProductSeller`(`(sid, pid)` UNIQUE)·상품 등록 API(상품과 취급 관계 한 트랜잭션, 서비스에서 `Seller` 없으면 403 이중 방어). 테스트 다수(변이 확인 포함). 학습: 엔티티 생성자 규칙(`protected` 기본 생성자 vs `private`+`@Builder`), `unique`가 필요한 이유(동시 요청의 마지막 방어선), 요청 DTO는 필드가 아니라 메서드 파라미터
 
-### S5. GroupBuying — 비즈니스 메서드 + 상태 머신
-- [ ] `GroupBuying` + `GroupBuyingStatus`, 재고(`qty_limited`/`qty_sold`)·판매기간 메서드, 개설/목록/상세 API (목록은 페이징 도입)
+### S5. GroupBuying — 비즈니스 메서드 + 상태 머신 (브랜치 `feature/s5-groupbuying`, 2단계로 진행)
+- [x] (시작 전 결정, 2026-10-27) **`status`는 조회 시 현재 시각·재고로 계산한 유효 상태로 응답**(`ENDED` > `SOLD_OUT` > `UPCOMING` > `ONGOING`), 컬럼은 ERD대로 유지 / **`discountRate`는 요청에서 받지 않고 서버가 `(기본가-할인가)/기본가×100`을 소수 첫째 자리로 반올림해 계산·저장**(미결 ③ 해결) / 목록 `status` 필터에 `SOLD_OUT` 추가 / 개설은 `SELLER`만, **자신이 취급하는 상품**만(아니면 403, 없는 `pid`는 404) / 검증(가정값): `round`·`qtyLimited`·`priceGroupbuying` 1 이상, 할인가 ≤ 기본가, `startAt` < `endAt`, `endAt`은 현재 이후, 실패는 400 `INVALID_INPUT`(`INVALID_PERIOD`는 주문용) / `(sid, pid, round)` UNIQUE → 409 `DUPLICATE_ROUND` / 목록·상세는 로그인 사용자 모두 / 목록 `size` 기본 20·최대 100, 정렬 `startAt` 내림차순 / `remainingQty`는 응답 시 계산 / **QueryDSL 미도입**(상태 조건 하나뿐, 파생 쿼리/`@Query` + `fetch join`) → 명세 §3.2~3.4·§6, openapi, requirements에 반영
+- **S5-a**
+  - [ ] `GroupBuyingStatus` enum, `GroupBuying` 엔티티(`sid`/`pid` `@ManyToOne` LAZY, `qtyLimited`·`qtySold`, 기간, 가격, 할인율, `status`) + 도메인 메서드(유효 상태 계산, 재고 남음 확인 등), `(sid, pid, round)` UNIQUE
+  - [ ] `GroupBuyingRepository`, 개설 서비스·API(`POST /api/v1/groupbuyings`, `SELLER` 권한 규칙, `DUPLICATE_ROUND` 예외)
+  - [ ] 상세 조회 서비스·API(`GET /api/v1/groupbuyings/{gid}`, 상품·판매자 중첩 응답)
+- **S5-b**
+  - [ ] 목록 조회(페이징·상태 필터·정렬, `fetch join`으로 N+1 방지, 응답 `pageNumber`/`pageSize`/`totalElements`/`totalPages`/`last`)
+  - [ ] 테스트(AI 작성): 상태 계산(경계 시각), 개설 검증·권한·중복, 목록 페이징·필터·N+1(쿼리 수), 상세 404
 
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)
 - [ ] `Order` + `OrderStatus`, `POST /api/v1/orders`(JWT 인증 사용자), 재고 차감 기본 흐름, 1인당 1개(요구사항 §2.3 초기 정책)
@@ -148,7 +155,7 @@
 ---
 
 ## ⚠️ Known Issues / Risk Items
-- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ `discountRate`는 기본가·할인가로 계산 가능한 파생값(저장 여부 결정) ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
+- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ (해결됨, 2026-10-27: 서버가 계산해 저장) `discountRate`는 기본가·할인가로 계산 가능한 파생값 ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
 - **(결정, 2026-10-10) 통합 테스트 DB:** 현재 H2(인메모리). 락·격리 수준·제약 동작이 MySQL과 다르므로 **S5 시작 전에 Testcontainers(MySQL)로 전환**한다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
 - **(알려진 한계) 검증 실패 응답에 필드별 상세 없음:** `INVALID_INPUT`의 `message`가 고정 문구라 어느 필드가 왜 틀렸는지 응답으로 알 수 없다. 명세상 `code`/`message`만 정의되어 있어 현재는 명세대로 동작하며, 프론트 연동 시 필요하면 필드 오류 목록을 추가한다.
 - **(해결됨, 2026-10-15) 인증 실패 시 403:** `JwtAuthenticationEntryPoint`로 401 `UNAUTHORIZED` + `ApiResponse`로 통일. 권한 부족(403) 처리는 역할이 생기는 S4에서 `AccessDeniedHandler`로 추가한다.
