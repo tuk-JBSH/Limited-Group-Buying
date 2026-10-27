@@ -26,11 +26,11 @@ public class ProductController {
     private final ProductService productService;
 
     @PostMapping("/api/v1/products")
-    public ResponseEntity<ApiResponse<ProductResponse>> enrollStore(
+    public ResponseEntity<ApiResponse<ProductResponse>> createProduct(
             @AuthenticationPrincipal Long uid,
             @Valid @RequestBody ProductCreateRequest productRegisterRequest
     ) {
-        ProductResponse ProductResponse = productService.createProduct(uid, productRegisterRequest);
-        return new ResponseEntity<>(ApiResponse.ok(ProductResponse), HttpStatus.CREATED);
+        ProductResponse productResponse = productService.createProduct(uid, productRegisterRequest);
+        return new ResponseEntity<>(ApiResponse.ok(productResponse), HttpStatus.CREATED);
     }
 }

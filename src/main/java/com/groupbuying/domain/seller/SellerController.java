@@ -23,7 +23,7 @@ public class SellerController {
     private final SellerService sellerService;
 
     @PostMapping("/api/v1/users/sellers")
-    public ResponseEntity<ApiResponse<SellerResponse>> enrollStore(
+    public ResponseEntity<ApiResponse<SellerResponse>> registerSeller(
             @AuthenticationPrincipal Long uid,
             @Valid @RequestBody SellerRegisterRequest sellerRegisterRequest
     ) {

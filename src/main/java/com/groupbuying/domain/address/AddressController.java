@@ -36,7 +36,7 @@ public class AddressController {
     private final AddressService addressService;
 
     @PostMapping("/api/v1/users/addresses")
-    public ResponseEntity<ApiResponse<AddressResponse>> enroll(
+    public ResponseEntity<ApiResponse<AddressResponse>> registerAddress(
             @AuthenticationPrincipal Long uid,
             @Valid @RequestBody AddressRegisterRequest addressRegisterRequest
     ) {

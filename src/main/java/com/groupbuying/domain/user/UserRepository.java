@@ -1,6 +1,5 @@
 package com.groupbuying.domain.user;
 
-import com.groupbuying.domain.user.dto.SignupResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
