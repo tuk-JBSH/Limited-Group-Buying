@@ -859,6 +859,7 @@ components:
         basePrice:
           type: integer
           minimum: 1
+          maximum: 9999999
           example: 150000
         description:
           type: string
@@ -913,16 +914,22 @@ components:
         pid:
           type: integer
           format: int64
+          minimum: 1
           example: 10
         round:
           type: integer
+          minimum: 1
+          maximum: 99
           example: 1
         qtyLimited:
           type: integer
+          minimum: 1
+          maximum: 99999
           example: 100
         priceGroupbuying:
           type: integer
           minimum: 1
+          maximum: 9999999
           example: 99000
         startAt:
           type: string

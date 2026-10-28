@@ -234,7 +234,7 @@
 }
 ```
 * **권한:** `SELLER` 역할을 가진 사용자만 호출할 수 있다 (토큰의 `role` 클레임 기준).
-* **검증 규칙 (2026-10-19 결정):** `name` 필수·최대 100자, `category` 필수(`ALBUM`/`GOODS`), `basePrice` 필수·1 이상(정수), `description` 선택·최대 1000자 (가정값).
+* **검증 규칙 (2026-10-19 결정):** `name` 필수·최대 100자, `category` 필수(`ALBUM`/`GOODS`), `basePrice` 필수·1~9,999,999(정수, 금액 상한은 모든 API에서 9,999,999원), `description` 선택·최대 1000자 (가정값).
 * **처리:** 상품을 저장하고 요청한 판매자와의 취급 관계(`PRODUCT_SELLER`)를 함께 저장한다 (같은 트랜잭션). 상품은 판매자 여러 명이 취급할 수 있는 구조(N:M)이나, 이 API는 **신규 상품을 만들면서 요청자 한 명과만** 매핑한다. 이미 있는 상품을 다른 판매자의 취급 목록에 추가하는 API(예: `POST /api/v1/products/{pid}/sellers`)는 **시간이 남으면 구현할 예정**이며(S4 필수 범위 아님), 그 전까지는 같은 상품을 각자 등록하면 중복 상품이 생긴다.
 * **실패 응답:** `400 INVALID_INPUT`, `401 UNAUTHORIZED`, `403 FORBIDDEN_ACCESS` (`SELLER`가 아닌 사용자)
 
@@ -253,7 +253,7 @@
 }
 ```
 * **권한:** `SELLER` 역할만 호출할 수 있다. 개설 대상 상품은 **요청한 판매자가 취급하는 상품**(`PRODUCT_SELLER`)이어야 한다.
-* **검증 규칙 (2026-10-27 결정, 가정값):** `pid` 필수, `round`·`qtyLimited`·`priceGroupbuying`은 필수·1 이상(정수), `priceGroupbuying`은 상품 기본가(`basePrice`) 이하, `startAt`은 `endAt`보다 이전, `endAt`은 현재 시각 이후. 검증 실패는 `400 INVALID_INPUT`이다 (`INVALID_PERIOD`는 주문 시점의 판매 기간 오류 전용).
+* **검증 규칙 (2026-10-28 확정, 범위는 가정값):** `pid` 필수·1 이상. `round` 필수·1~99. `qtyLimited` 필수·1~99,999. `priceGroupbuying` 필수·1~9,999,999이며 상품 기본가(`basePrice`) 이하. `startAt`·`endAt` 필수(ISO-8601 날짜시간, 예 `2026-08-21T10:00:00`), `startAt`은 `endAt`보다 이전, `endAt`은 현재 시각 이후 (`startAt`은 과거여도 되며 이 경우 개설 즉시 진행 중). 검증 실패는 모두 `400 INVALID_INPUT`이다 (`INVALID_PERIOD`는 주문 시점의 판매 기간 오류 전용). 기본가 초과 여부와 `pid` 존재·취급 여부는 서비스에서 확인한다.
 * **할인율:** `discountRate`는 요청에서 받지 않고 서버가 `(basePrice - priceGroupbuying) / basePrice × 100`을 소수 첫째 자리로 반올림해 계산·저장한다.
 * **중복 규칙:** 같은 판매자가 같은 상품에 같은 회차(`round`)를 두 번 개설할 수 없다 (`(sid, pid, round)` UNIQUE).
 * **Response (201 Created):**
