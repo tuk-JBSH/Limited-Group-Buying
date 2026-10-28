@@ -25,10 +25,10 @@ public class GroupBuying {
     @Getter
     private Long gid;
     @JoinColumn(name = "sid", nullable = false)
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY) @Getter
     private Seller seller;
     @JoinColumn(name = "pid", nullable = false)
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY) @Getter
     private Product product;
     @Getter
     private int round;

@@ -32,7 +32,8 @@ public enum ErrorCode {
     NOT_SUPPORTED_HTTP_METHOD(HttpStatus.METHOD_NOT_ALLOWED, "지원되지 않는 HTTP 메서드입니다."),
     // 409: 이미 등록되어 발생
     ALREADY_SELLER(HttpStatus.CONFLICT, "이미 판매자로 등록된 사용자입니다."),
-    DUPLICATE_BUSINESS_NUM(HttpStatus.CONFLICT, "이미 등록된 사업자등록번호입니다.");
+    DUPLICATE_BUSINESS_NUM(HttpStatus.CONFLICT, "이미 등록된 사업자등록번호입니다."),
+    DUPLICATE_ROUND(HttpStatus.CONFLICT, "이미 개설된 회차입니다.");
 
     /*
      * [문제]   상태코드를 숫자(409)로 쓰면 무슨 뜻인지 알기 어렵다.

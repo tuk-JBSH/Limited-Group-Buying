@@ -13,10 +13,7 @@ package com.groupbuying.domain.product.dto;
  */
 
 import com.groupbuying.domain.product.ProductCategory;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import lombok.*;
 
 @Builder
@@ -28,7 +25,7 @@ public class ProductCreateRequest {
     private String name;
     @NotNull
     private ProductCategory category;
-    @NotNull @Min(1)
+    @NotNull @Min(1) @Max(9_999_999)
     private Integer basePrice;
     @Size(max = 1000)
     private String description;

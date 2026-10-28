@@ -172,6 +172,8 @@ class ProductControllerTest {
                 {"name":"상품","category":"ALBUM","basePrice":0}""",
                 """
                 {"name":"상품","category":"ALBUM","basePrice":-5}""",
+                """
+                {"name":"상품","category":"ALBUM","basePrice":10000000}""",
                 "{\"name\":\"상품\",\"category\":\"ALBUM\",\"basePrice\":1000,\"description\":\"" + longDescription + "\"}"
         };
         for (String body : invalidBodies) {
@@ -180,6 +182,16 @@ class ProductControllerTest {
                     .andExpect(jsonPath("$.error.code").value(ErrorCode.INVALID_INPUT.name()));
         }
         assertThat(productRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("경계값: basePrice 상한 9,999,999는 등록된다")
+    void create_maxBasePrice_returns201() throws Exception {
+        String token = bearer(saveSeller("a@abc.com", "123-45-67890"));
+
+        postProduct(token, """
+                {"name":"상품","category":"ALBUM","basePrice":9999999}""")
+                .andExpect(status().isCreated());
     }
 
     @Test
