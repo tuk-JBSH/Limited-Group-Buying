@@ -5,6 +5,7 @@ import com.groupbuying.common.exception.ForbiddenException;
 import com.groupbuying.common.exception.InvalidInputException;
 import com.groupbuying.common.exception.ResourceNotFoundException;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingCreateRequest;
+import com.groupbuying.domain.groupbuying.dto.GroupBuyingDetailResponse;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingResponse;
 import com.groupbuying.domain.product.Product;
 import com.groupbuying.domain.product.ProductRepository;
@@ -82,5 +83,12 @@ public class GroupBuyingService {
         double rawRatio = 100 * (double)(basePrice - priceGroupbuying) / basePrice;
         // %로 변환: xx.xxxx% -> xxx.xxx% -> xxx% -> xx.x%
         return Math.round(10 * rawRatio)/ 10.0;
+    }
+
+    @Transactional(readOnly = true)
+    public GroupBuyingDetailResponse getGroupBuying(Long gid) {
+        GroupBuying groupBuying = groupBuyingRepository.findById(gid).orElseThrow(ResourceNotFoundException::new);
+
+        return GroupBuyingDetailResponse.from(groupBuying, LocalDateTime.now());
     }
 }

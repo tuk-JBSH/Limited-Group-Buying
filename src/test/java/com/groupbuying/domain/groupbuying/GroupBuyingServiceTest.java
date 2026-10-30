@@ -5,6 +5,7 @@ import com.groupbuying.common.exception.ForbiddenException;
 import com.groupbuying.common.exception.InvalidInputException;
 import com.groupbuying.common.exception.ResourceNotFoundException;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingCreateRequest;
+import com.groupbuying.domain.groupbuying.dto.GroupBuyingDetailResponse;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingResponse;
 import com.groupbuying.domain.product.Product;
 import com.groupbuying.domain.product.ProductCategory;
@@ -212,5 +213,40 @@ class GroupBuyingServiceTest {
         assertThatThrownBy(() -> groupBuyingService.createGroupBuying(UID, validRequest()))
                 .isInstanceOf(DuplicateRoundException.class);
         verify(groupBuyingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("상세 조회는 상품·판매자 요약, 잔여 수량, 유효 상태를 담아 반환한다")
+    void getGroupBuying_returnsDetailWithSummaries() {
+        LocalDateTime now = LocalDateTime.now();
+        GroupBuying groupBuying = GroupBuying.builder().seller(seller()).product(product(150000)).round(2)
+                .qtyLimited(100).priceGroupbuying(99000).discountRate(34.0)
+                .startAt(now.minusHours(1)).endAt(now.plusHours(1)).build();
+        ReflectionTestUtils.setField(groupBuying, "gid", 7L);
+        ReflectionTestUtils.setField(groupBuying, "qtySold", 45);
+        given(groupBuyingRepository.findById(7L)).willReturn(Optional.of(groupBuying));
+
+        GroupBuyingDetailResponse response = groupBuyingService.getGroupBuying(7L);
+
+        assertThat(response.getGid()).isEqualTo(7L);
+        assertThat(response.getRound()).isEqualTo(2);
+        assertThat(response.getProduct().getPid()).isEqualTo(PID);
+        assertThat(response.getProduct().getName()).isEqualTo("아티스트 한정판 LP 앨범");
+        assertThat(response.getProduct().getBasePrice()).isEqualTo(150000);
+        assertThat(response.getSeller().getSid()).isEqualTo(SID);
+        assertThat(response.getSeller().getStoreName()).isEqualTo("테크스토어");
+        assertThat(response.getQtySold()).isEqualTo(45);
+        assertThat(response.getRemainingQty()).isEqualTo(55);
+        assertThat(response.getDiscountRate()).isEqualTo(34.0);
+        assertThat(response.getStatus()).isEqualTo(GroupBuyingStatus.ONGOING);
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 gid면 ResourceNotFoundException")
+    void getGroupBuying_unknownGid_throwsNotFound() {
+        given(groupBuyingRepository.findById(99L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> groupBuyingService.getGroupBuying(99L))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 }

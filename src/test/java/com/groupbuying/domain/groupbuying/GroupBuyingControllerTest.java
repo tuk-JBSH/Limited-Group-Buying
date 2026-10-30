@@ -26,6 +26,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -242,5 +243,95 @@ class GroupBuyingControllerTest {
 
         create(bearer(seller.user()), body(product.getPid(), 99, 99_999, 9_999_999, now.plusDays(1), now.plusDays(2)))
                 .andExpect(status().isCreated());
+    }
+
+    // ---------- 상세 조회 (GET /api/v1/groupbuyings/{gid}) ----------
+
+    private GroupBuying saveGroupBuying(Seller seller, Product product, int round, int qtySold, LocalDateTime startAt, LocalDateTime endAt) {
+        GroupBuying groupBuying = groupBuyingRepository.save(GroupBuying.builder().seller(seller).product(product)
+                .round(round).qtyLimited(100).priceGroupbuying(99000).discountRate(34.0)
+                .startAt(startAt).endAt(endAt).build());
+        org.springframework.test.util.ReflectionTestUtils.setField(groupBuying, "qtySold", qtySold);
+        return groupBuying;
+    }
+
+    private ResultActions detail(String authorization, Long gid) throws Exception {
+        var request = get(URL + "/" + gid);
+        if (authorization != null) {
+            request = request.header(HttpHeaders.AUTHORIZATION, authorization);
+        }
+        return mockMvc.perform(request);
+    }
+
+    @Test
+    @DisplayName("상세 조회: 로그인한 일반 사용자도 200으로 조회하고, 명세의 필드와 계산된 값(잔여 수량·유효 상태)을 받는다")
+    void detail_byUser_returns200WithSpecFields() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        LocalDateTime now = LocalDateTime.now();
+        GroupBuying groupBuying = saveGroupBuying(seller.seller(), product, 1, 45, now.minusHours(1), now.plusHours(1));
+        User buyer = saveUser("buyer@abc.com");
+
+        detail(bearer(buyer), groupBuying.getGid())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.gid").value(groupBuying.getGid()))
+                .andExpect(jsonPath("$.data.round").value(1))
+                .andExpect(jsonPath("$.data.product.pid").value(product.getPid()))
+                .andExpect(jsonPath("$.data.product.name").value("아티스트 한정판 LP 앨범"))
+                .andExpect(jsonPath("$.data.product.basePrice").value(150000))
+                .andExpect(jsonPath("$.data.product.description").value("설명"))
+                .andExpect(jsonPath("$.data.seller.sid").value(seller.seller().getSid()))
+                .andExpect(jsonPath("$.data.seller.storeName").value("상점"))
+                .andExpect(jsonPath("$.data.qtyLimited").value(100))
+                .andExpect(jsonPath("$.data.qtySold").value(45))
+                .andExpect(jsonPath("$.data.remainingQty").value(55))
+                .andExpect(jsonPath("$.data.priceGroupbuying").value(99000))
+                .andExpect(jsonPath("$.data.discountRate").value(34.0))
+                .andExpect(jsonPath("$.data.status").value("ONGOING"));
+    }
+
+    @Test
+    @DisplayName("상세 조회: 사업자등록번호(businessNum) 같은 비공개 값은 응답에 없다")
+    void detail_doesNotExposePrivateFields() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        LocalDateTime now = LocalDateTime.now();
+        GroupBuying groupBuying = saveGroupBuying(seller.seller(), product, 1, 0, now.plusDays(1), now.plusDays(2));
+
+        detail(bearer(saveUser("buyer@abc.com")), groupBuying.getGid())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.seller.businessNum").doesNotExist())
+                .andExpect(jsonPath("$.data.product.category").doesNotExist())
+                .andExpect(jsonPath("$.data.status").value("UPCOMING"));
+    }
+
+    @Test
+    @DisplayName("상세 조회: 시간·재고에 따라 SOLD_OUT / ENDED로 계산된다 (품절+마감은 ENDED)")
+    void detail_statusIsComputedFromTimeAndStock() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        LocalDateTime now = LocalDateTime.now();
+        String token = bearer(saveUser("buyer@abc.com"));
+        GroupBuying soldOut = saveGroupBuying(seller.seller(), product, 1, 100, now.minusHours(1), now.plusHours(1));
+        GroupBuying ended = saveGroupBuying(seller.seller(), product, 2, 10, now.minusDays(2), now.minusDays(1));
+        GroupBuying soldOutAndEnded = saveGroupBuying(seller.seller(), product, 3, 100, now.minusDays(2), now.minusDays(1));
+
+        detail(token, soldOut.getGid()).andExpect(jsonPath("$.data.status").value("SOLD_OUT"));
+        detail(token, ended.getGid()).andExpect(jsonPath("$.data.status").value("ENDED"));
+        detail(token, soldOutAndEnded.getGid()).andExpect(jsonPath("$.data.status").value("ENDED"));
+    }
+
+    @Test
+    @DisplayName("상세 조회: 없는 gid는 404, 토큰이 없으면 401")
+    void detail_unknownGidOrAnonymous() throws Exception {
+        String token = bearer(saveUser("buyer@abc.com"));
+
+        detail(token, 987654321L)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.RESOURCE_NOT_FOUND.name()));
+        detail(null, 1L)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.UNAUTHORIZED.name()));
     }
 }
