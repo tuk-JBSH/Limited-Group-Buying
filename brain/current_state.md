@@ -137,7 +137,10 @@
   - [ ] `GroupBuyingRepository`, 개설 서비스·API(`POST /api/v1/groupbuyings`, `SELLER` 권한 규칙, `DUPLICATE_ROUND` 예외)
   - [ ] 상세 조회 서비스·API(`GET /api/v1/groupbuyings/{gid}`, 상품·판매자 중첩 응답)
 - **S5-b**
-  - [ ] 목록 조회(페이징·상태 필터·정렬, `fetch join`으로 N+1 방지, 응답 `pageNumber`/`pageSize`/`totalElements`/`totalPages`/`last`)
+  - (결정, 2026-10-30) 상태 필터는 **상태별 조건을 쿼리로 표현**(`@Query` JPQL, `now`를 파라미터로: `UPCOMING`=`now<startAt`, `ONGOING`=`startAt≤now<endAt`+재고 있음, `SOLD_OUT`=`now<endAt`+재고 없음, `ENDED`=`now≥endAt`) / N+1은 **`join fetch`(product, seller)**로 해결 / 카운트 쿼리는 `countQuery`로 분리 / 응답은 `GroupBuyingListItemResponse` + 공용 `PageResponse<T>`(`common/response`) / 쿼리 수 테스트(hibernate 통계). `SOLD_OUT`은 결제 만료로 재고가 복구되면 `ONGOING`으로 돌아갈 수 있어 `ENDED`와 구분 유지
+  - [ ] `PageResponse<T>`(공용), `GroupBuyingListItemResponse`
+  - [ ] `GroupBuyingRepository`의 상태별 조회 쿼리(`join fetch` + `countQuery`)
+  - [ ] 목록 서비스·컨트롤러(`status`/`page`/`size` 검증, `size` 최대 100, 정렬 `startAt` 내림차순)
   - [ ] 테스트(AI 작성): 상태 계산(경계 시각), 개설 검증·권한·중복, 목록 페이징·필터·N+1(쿼리 수), 상세 404
 
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)

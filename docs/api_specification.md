@@ -287,6 +287,7 @@
 * **인증:** 로그인한 사용자(`USER`, `SELLER`)가 조회할 수 있다.
 * **정렬:** 시작 일시(`startAt`) 내림차순 (최근에 시작하는 공동구매가 먼저).
 * **상태 판정:** `status`는 저장값이 아니라 **현재 시각과 재고로 계산한 유효 상태**로 응답·필터링한다 (아래 §3.4 참고).
+* **상태별 조회 조건 (2026-10-30 확정, `now`는 요청 시각):** `UPCOMING` = `now < startAt` (품절 여부와 무관, 마감 전) / `ONGOING` = `startAt ≤ now < endAt` 이고 `qtySold < qtyLimited` / `SOLD_OUT` = `now < endAt` 이고 `qtySold ≥ qtyLimited` / `ENDED` = `now ≥ endAt`. 한 공동구매는 정확히 하나의 상태에 속한다. `SOLD_OUT`은 결제 만료로 재고가 복구되면 `ONGOING`으로 돌아갈 수 있으므로 `ENDED`와 구분한다.
 * **참고:** `remainingQty`는 저장하지 않고 응답 시 `qtyLimited - qtySold`로 계산한다.
 * **Response (200 OK):**
 ```json
