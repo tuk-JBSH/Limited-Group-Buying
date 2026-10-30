@@ -33,7 +33,7 @@ public class GroupBuyingService {
     private final SellerRepository sellerRepository;
     private final ProductRepository productRepository;
     private final ProductSellerRepository productSellerRepository;
-    private final GroupBuyingRepository groupbuyingRepository;
+    private final GroupBuyingRepository groupBuyingRepository;
 
     @Transactional
     public GroupBuyingResponse createGroupBuying(Long uid, GroupBuyingCreateRequest groupBuyingCreateRequest) {
@@ -63,7 +63,7 @@ public class GroupBuyingService {
             throw new InvalidInputException();
         }
         int round = groupBuyingCreateRequest.getRound();
-        if(groupbuyingRepository.existsBySellerSidAndProductPidAndRound(sid, pid, round)){
+        if(groupBuyingRepository.existsBySellerSidAndProductPidAndRound(sid, pid, round)){
             throw new DuplicateRoundException();
         }
 
@@ -71,7 +71,7 @@ public class GroupBuyingService {
 
         double discountRate = calcDiscountRate(basePrice, priceGroupbuying);
 
-        GroupBuying saved = groupbuyingRepository.save(GroupBuying.builder().seller(seller).product(product)
+        GroupBuying saved = groupBuyingRepository.save(GroupBuying.builder().seller(seller).product(product)
                 .round(round).qtyLimited(groupBuyingCreateRequest.getQtyLimited())
                 .priceGroupbuying(priceGroupbuying).discountRate(discountRate).startAt(startAt).endAt(endAt).build());
 
