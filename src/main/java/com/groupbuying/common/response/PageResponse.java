@@ -1,28 +1,39 @@
 package com.groupbuying.common.response;
 
 import lombok.Getter;
+import org.springframework.data.domain.Page;
 
+import java.util.List;
+
+/*
+    §3.3 응답의 data 부분
+    data: {
+    "content": [ ... ], "pageNumber": 0,
+    "pageSize": 20, "totalElements": 1,
+    "totalPages": 1, "last": true
+    }
+ */
 @Getter
-public class ApiResponse<T> {             // 1. 제네릭 타입 이름 하나
+public class PageResponse<T> {
+    private final List<T> content;
+    private final int pageNumber;
+    private final int pageSize;
+    private final long totalElements;
+    private final int totalPages;
+    private final boolean last;
 
-    private final boolean success;
-    private final T data;                   // 2. data의 타입은?
-    private final ErrorDetail error;
-
-    private ApiResponse(boolean success, T data, ErrorDetail error) {
-        // 3. 세 필드를 this.xxx = xxx; 로 채움
-        this.success = success;
-        this.data = data;
-        this.error = error;
+    private PageResponse(List<T> content, int pageNumber, int pageSize,
+                         long totalElements, int totalPages, boolean last) {
+        this.content = content;
+        this.pageNumber = pageNumber;
+        this.pageSize = pageSize;
+        this.totalElements = totalElements;
+        this.totalPages = totalPages;
+        this.last = last;
     }
 
-    public static <T> ApiResponse<T> ok(T data) {
-        // 4. 성공: success=true, data=data, error=null
-        return new ApiResponse<T>(true, data, null);
-    }
-
-    public static   ApiResponse<Void> fail(ErrorDetail error) {
-        // 5. 실패: success=false, data=null, error=error
-        return new ApiResponse<Void>(false, null, error);
+    public static <T> PageResponse<T> from(Page<?> page, List<T> content) {
+        return new PageResponse<>(content, page.getNumber(), page.getSize(),
+                page.getTotalElements(), page.getTotalPages(), page.isLast());
     }
 }

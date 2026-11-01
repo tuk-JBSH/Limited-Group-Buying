@@ -22,6 +22,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -54,6 +58,8 @@ class GroupBuyingControllerTest {
     private GroupBuyingRepository groupBuyingRepository;
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
+    @Autowired
+    private EntityManager entityManager;
 
     private User saveUser(String email) {
         return userRepository.save(User.builder().email(email).password("hashed").name("테스트").build());
@@ -333,5 +339,157 @@ class GroupBuyingControllerTest {
         detail(null, 1L)
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value(ErrorCode.UNAUTHORIZED.name()));
+    }
+
+    // ---------- 목록 조회 (GET /api/v1/groupbuyings) ----------
+
+    private ResultActions list(String authorization, String query) throws Exception {
+        var request = get(URL + (query == null ? "" : "?" + query));
+        if (authorization != null) {
+            request = request.header(HttpHeaders.AUTHORIZATION, authorization);
+        }
+        return mockMvc.perform(request);
+    }
+
+    // 상태가 서로 다른 공동구매 5건: UPCOMING, ONGOING, SOLD_OUT(진행 중 품절), ENDED, ENDED(품절+마감)
+    private void saveFiveStates(Seller seller, Product product) {
+        LocalDateTime now = LocalDateTime.now();
+        // startAt이 서로 다르도록 해서 정렬(startAt 내림차순) 순서가 round 1,2,3,4,5가 된다
+        saveGroupBuying(seller, product, 1, 0, now.plusDays(1), now.plusDays(2));        // UPCOMING
+        saveGroupBuying(seller, product, 2, 10, now.minusHours(1), now.plusHours(1));    // ONGOING
+        saveGroupBuying(seller, product, 3, 100, now.minusHours(2), now.plusHours(1));   // SOLD_OUT
+        saveGroupBuying(seller, product, 4, 10, now.minusDays(2), now.minusDays(1));     // ENDED
+        saveGroupBuying(seller, product, 5, 100, now.minusDays(3), now.minusDays(1));    // ENDED(품절+마감)
+    }
+
+    @Test
+    @DisplayName("목록: 상태 필터 없이 조회하면 전체가 startAt 내림차순으로, 페이지 정보와 함께 나온다")
+    void list_all_sortedByStartAtDesc_withPageInfo() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        saveFiveStates(seller.seller(), product);
+
+        list(bearer(saveUser("buyer@abc.com")), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.content.length()").value(5))
+                .andExpect(jsonPath("$.data.content[0].round").value(1))   // startAt이 가장 늦은 것부터
+                .andExpect(jsonPath("$.data.content[1].round").value(2))
+                .andExpect(jsonPath("$.data.content[2].round").value(3))
+                .andExpect(jsonPath("$.data.content[3].round").value(4))
+                .andExpect(jsonPath("$.data.content[4].round").value(5))
+                .andExpect(jsonPath("$.data.pageNumber").value(0))
+                .andExpect(jsonPath("$.data.pageSize").value(20))
+                .andExpect(jsonPath("$.data.totalElements").value(5))
+                .andExpect(jsonPath("$.data.totalPages").value(1))
+                .andExpect(jsonPath("$.data.last").value(true));
+    }
+
+    @Test
+    @DisplayName("목록: 상태별 필터는 서로 겹치지 않고, 합치면 전체와 같다 (품절+마감은 ENDED)")
+    void list_statusFilters_arePartitionOfAll() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        saveFiveStates(seller.seller(), product);
+        String token = bearer(saveUser("buyer@abc.com"));
+
+        list(token, "status=UPCOMING").andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].status").value("UPCOMING"));
+        list(token, "status=ONGOING").andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].status").value("ONGOING"));
+        list(token, "status=SOLD_OUT").andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].status").value("SOLD_OUT"));
+        list(token, "status=ENDED").andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.content[0].status").value("ENDED"))
+                .andExpect(jsonPath("$.data.content[1].status").value("ENDED"));
+    }
+
+    @Test
+    @DisplayName("목록: 페이징 — size 2로 나누면 3페이지, 마지막 페이지만 last=true")
+    void list_paging() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        saveFiveStates(seller.seller(), product);
+        String token = bearer(saveUser("buyer@abc.com"));
+
+        list(token, "page=0&size=2").andExpect(jsonPath("$.data.content.length()").value(2))
+                .andExpect(jsonPath("$.data.totalElements").value(5)).andExpect(jsonPath("$.data.totalPages").value(3))
+                .andExpect(jsonPath("$.data.last").value(false));
+        list(token, "page=2&size=2").andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.pageNumber").value(2)).andExpect(jsonPath("$.data.last").value(true));
+        list(token, "page=9&size=2").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("목록: 빈 결과는 200과 빈 배열")
+    void list_empty() throws Exception {
+        list(bearer(saveUser("buyer@abc.com")), "status=ONGOING")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isEmpty())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test
+    @DisplayName("목록: 항목은 명세의 필드(storeName은 평평하게, product는 pid·name·basePrice만)를 담는다")
+    void list_itemShape() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        LocalDateTime now = LocalDateTime.now();
+        saveGroupBuying(seller.seller(), product, 1, 45, now.minusHours(1), now.plusHours(1));
+
+        list(bearer(saveUser("buyer@abc.com")), null)
+                .andExpect(jsonPath("$.data.content[0].storeName").value("상점"))
+                .andExpect(jsonPath("$.data.content[0].product.pid").value(product.getPid()))
+                .andExpect(jsonPath("$.data.content[0].product.name").value("아티스트 한정판 LP 앨범"))
+                .andExpect(jsonPath("$.data.content[0].product.basePrice").value(150000))
+                .andExpect(jsonPath("$.data.content[0].product.description").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].seller").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].remainingQty").value(55))
+                .andExpect(jsonPath("$.data.content[0].status").value("ONGOING"));
+    }
+
+    @Test
+    @DisplayName("목록: 범위를 벗어난 page/size는 400 INVALID_INPUT, 토큰이 없으면 401")
+    void list_invalidParams_andAnonymous() throws Exception {
+        String token = bearer(saveUser("buyer@abc.com"));
+
+        list(token, "page=-1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.INVALID_INPUT.name()));
+        list(token, "size=0").andExpect(status().isBadRequest());
+        list(token, "size=101").andExpect(status().isBadRequest());
+        list(token, "size=100").andExpect(status().isOk());
+        list(null, null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("목록: 잘못된 status 값(ABC)은 500이 아니라 400 INVALID_INPUT")
+    void list_invalidStatus_returns400() throws Exception {
+        list(bearer(saveUser("buyer@abc.com")), "status=ABC")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.INVALID_INPUT.name()));
+    }
+
+    @Test
+    @DisplayName("목록: 조회 쿼리 수는 건수와 무관하다 (join fetch로 N+1 방지) — 20건이어도 SELECT는 두 번(목록+카운트)")
+    void list_queryCountIsConstant() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        LocalDateTime now = LocalDateTime.now();
+        for (int round = 1; round <= 20; round++) {
+            saveGroupBuying(seller.seller(), product, round, 0, now.minusHours(1), now.plusHours(1));
+        }
+        String token = bearer(saveUser("buyer@abc.com"));
+        entityManager.flush();
+        entityManager.clear();   // 영속성 컨텍스트를 비워서 연관 객체가 쿼리로 다시 읽히게 한다
+
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+
+        list(token, "status=ONGOING").andExpect(jsonPath("$.data.content.length()").value(20));
+
+        assertThat(statistics.getPrepareStatementCount())
+                .as("목록 + 카운트 외에 product/seller 지연 로딩 쿼리가 없어야 한다").isLessThanOrEqualTo(3);
     }
 }
