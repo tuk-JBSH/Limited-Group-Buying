@@ -1,0 +1,67 @@
+package com.groupbuying.domain.order;
+
+import com.groupbuying.common.exception.ExceededMaxQuantityException;
+import com.groupbuying.common.exception.InvalidPeriodException;
+import com.groupbuying.common.exception.ResourceNotFoundException;
+import com.groupbuying.common.exception.UnauthorizedException;
+import com.groupbuying.domain.groupbuying.GroupBuying;
+import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
+import com.groupbuying.domain.groupbuying.GroupBuyingStatus;
+import com.groupbuying.domain.order.dto.OrderCreateRequest;
+import com.groupbuying.domain.order.dto.OrderResponse;
+import com.groupbuying.domain.user.User;
+import com.groupbuying.domain.user.UserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+@RequiredArgsConstructor
+@Service
+@Slf4j
+public class OrderService {
+    private final OrderRepository orderRepository;
+    private final GroupBuyingRepository groupBuyingRepository;
+    private final UserRepository userRepository;
+    private static final List<OrderStatus> ACTIVE_STATUSES =
+            List.of(OrderStatus.ORDER_CREATED, OrderStatus.PAYMENT_COMPLETED);
+
+    private static final int MAX_PER_QUANTITY = 1;
+
+    @Transactional
+    public OrderResult createOrder(Long uid, OrderCreateRequest orderCreateRequest) {
+        LocalDateTime now = LocalDateTime.now();
+        User user = userRepository.findById(uid).orElseThrow(UnauthorizedException::new);
+        Long gid = orderCreateRequest.getGid();
+        GroupBuying groupBuying = groupBuyingRepository.findById(gid)
+                .orElseThrow(ResourceNotFoundException::new);
+        Optional<Order> active = orderRepository.findActiveOrder(uid, gid, ACTIVE_STATUSES);
+
+        if(active.isPresent()){
+            return OrderResult.existing(OrderResponse.from(active.get()));
+        }
+
+        GroupBuyingStatus status = groupBuying.checkValidGroupBuyingStatus(now);
+        if(status == GroupBuyingStatus.UPCOMING || status == GroupBuyingStatus.ENDED) {
+            throw new InvalidPeriodException();
+        }
+        int qty = orderCreateRequest.getQty();
+        if(qty > MAX_PER_QUANTITY){
+            log.warn("Warning: 수량이 {MAX_PER_QUANTITY}을 초과할 수 없습니다.\nuid: {}, gid:{}, qty:{}", uid, gid, qty);
+            throw new ExceededMaxQuantityException();
+        }
+        groupBuying.reserveStock(qty);
+        Order order = Order.builder().groupBuying(groupBuying).user(user)
+                .deliveryAddress(orderCreateRequest.getDeliveryAddress()).qty(qty)
+                .unitPrice(groupBuying.getPriceGroupbuying()).totalAmount(groupBuying.getPriceGroupbuying() * qty)
+                .createdAt(now).build();
+
+        Order saved = orderRepository.save(order);
+        OrderResponse orderResponse = OrderResponse.from(saved);
+        return OrderResult.created(orderResponse);
+    }
+}
