@@ -133,15 +133,17 @@
 ### S5. GroupBuying — 비즈니스 메서드 + 상태 머신 (브랜치 `feature/s5-groupbuying`, 2단계로 진행)
 - [x] (시작 전 결정, 2026-10-27) **`status`는 조회 시 현재 시각·재고로 계산한 유효 상태로 응답**(`ENDED` > `SOLD_OUT` > `UPCOMING` > `ONGOING`), 컬럼은 ERD대로 유지 / **`discountRate`는 요청에서 받지 않고 서버가 `(기본가-할인가)/기본가×100`을 소수 첫째 자리로 반올림해 계산·저장**(미결 ③ 해결) / 목록 `status` 필터에 `SOLD_OUT` 추가 / 개설은 `SELLER`만, **자신이 취급하는 상품**만(아니면 403, 없는 `pid`는 404) / 검증(가정값, 9가 반복되는 자릿수 상한 규칙: 코드는 `9_999_999`처럼 밑줄 표기): `round` 1~99, `qtyLimited` 1~99,999, `priceGroupbuying`·`basePrice` 1~9,999,999(금액 상한 통일), 할인가 ≤ 기본가, `startAt` < `endAt`, `endAt`은 현재 이후, 실패는 400 `INVALID_INPUT`(`INVALID_PERIOD`는 주문용) / `(sid, pid, round)` UNIQUE → 409 `DUPLICATE_ROUND` / 목록·상세는 로그인 사용자 모두 / 목록 `size` 기본 20·최대 100, 정렬 `startAt` 내림차순 / `remainingQty`는 응답 시 계산 / **QueryDSL 미도입**(상태 조건 하나뿐, 파생 쿼리/`@Query` + `fetch join`) → 명세 §3.2~3.4·§6, openapi, requirements에 반영
 - **S5-a**
-  - [ ] `GroupBuyingStatus` enum, `GroupBuying` 엔티티(`sid`/`pid` `@ManyToOne` LAZY, `qtyLimited`·`qtySold`, 기간, 가격, 할인율, `status`) + 도메인 메서드(유효 상태 계산, 재고 남음 확인 등), `(sid, pid, round)` UNIQUE
-  - [ ] `GroupBuyingRepository`, 개설 서비스·API(`POST /api/v1/groupbuyings`, `SELLER` 권한 규칙, `DUPLICATE_ROUND` 예외)
-  - [ ] 상세 조회 서비스·API(`GET /api/v1/groupbuyings/{gid}`, 상품·판매자 중첩 응답)
+  - [x] `GroupBuyingStatus` enum, `GroupBuying` 엔티티(`sid`/`pid` `@ManyToOne` LAZY, `qtyLimited`·`qtySold`, 기간, 가격, 할인율, `status`) + 도메인 메서드(유효 상태 계산, 재고 남음 확인 등), `(sid, pid, round)` UNIQUE
+  - [x] `GroupBuyingRepository`, 개설 서비스·API(`POST /api/v1/groupbuyings`, `SELLER` 권한 규칙, `DUPLICATE_ROUND` 예외)
+  - [x] 상세 조회 서비스·API(`GET /api/v1/groupbuyings/{gid}`, 상품·판매자 중첩 응답)
 - **S5-b**
   - (결정, 2026-10-30) 상태 필터는 **상태별 조건을 쿼리로 표현**(`@Query` JPQL, `now`를 파라미터로: `UPCOMING`=`now<startAt`+재고 있음(판정 순서와 일치, 2026-10-30 A안 확정), `ONGOING`=`startAt≤now<endAt`+재고 있음, `SOLD_OUT`=`now<endAt`+재고 없음, `ENDED`=`now≥endAt`) / N+1은 **`join fetch`(product, seller)**로 해결 / 카운트 쿼리는 `countQuery`로 분리 / 응답은 `GroupBuyingListItemResponse` + 공용 `PageResponse<T>`(`common/response`) / 쿼리 수 테스트(hibernate 통계). `SOLD_OUT`은 결제 만료로 재고가 복구되면 `ONGOING`으로 돌아갈 수 있어 `ENDED`와 구분 유지
-  - [ ] `PageResponse<T>`(공용), `GroupBuyingListItemResponse`
-  - [ ] `GroupBuyingRepository`의 상태별 조회 쿼리(`join fetch` + `countQuery`)
-  - [ ] 목록 서비스·컨트롤러(`status`/`page`/`size` 검증, `size` 최대 100, 정렬 `startAt` 내림차순)
-  - [ ] 테스트(AI 작성): 상태 계산(경계 시각), 개설 검증·권한·중복, 목록 페이징·필터·N+1(쿼리 수), 상세 404
+  - [x] `PageResponse<T>`(공용), `GroupBuyingListItemResponse`
+  - [x] `GroupBuyingRepository`의 상태별 조회 쿼리(`join fetch` + `countQuery`)
+  - [x] 목록 서비스·컨트롤러(`status`/`page`/`size` 검증, `size` 최대 100, 정렬 `startAt` 내림차순)
+  - [x] 테스트(AI 작성): 상태 계산(경계 시각), 개설 검증·권한·중복, 목록 페이징·필터·N+1(쿼리 수), 상세 404
+- (결과, 2026-11-01, PR #4 squash `a4201d8`) `GroupBuying`(유효 상태 계산·`remainingQty`)·개설/상세/목록 API, 상태별 `@Query` 5개(`join fetch`+`countQuery`), `PageResponse<T>`, 타입 불일치 400 핸들러. 테스트 도메인 10·서비스 12·통합 21·저장소 5 + 권한 규칙, 변이 확인 완료. 학습: 람다·스트림(`docs/study/lambda_stream.md`), JPQL, 경계값 테스트.
+- (알려진 한계) 개설 시 `existsById`+`findById` 이중 조회 잔존(선택 정리), CI `setup-java@v4` deprecated → v5 상향 필요, 통합 테스트 DB는 아직 H2(Testcontainers MySQL 전환은 S6 시작 전 처리 예정)
 
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)
 - [ ] `Order` + `OrderStatus`, `POST /api/v1/orders`(JWT 인증 사용자), 재고 차감 기본 흐름, 1인당 1개(요구사항 §2.3 초기 정책)
