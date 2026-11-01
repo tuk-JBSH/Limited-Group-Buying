@@ -119,18 +119,29 @@
 - [x] 테스트(AI 작성): 서비스 단위 + 통합(등록 201, 검증 400, 토큰 없음 401, **다른 사용자의 배송지가 보이지 않음**)
 - (결과) `Address`/`AddressRepository`(`findAllByUserUidOrderByAddressNumAsc`)/`AddressService`/`AddressController`(`@AuthenticationPrincipal Long uid`), `UnauthorizedException`(토큰은 유효하나 사용자가 없을 때 401). 테스트 13개(서비스 4·통합 9, 사용자 격리·정렬·경계값 포함), 변이 확인 완료. 파생 쿼리 이름이 길어지면 `@Query`, 동적 조건이 생기는 S5에서 QueryDSL 도입 여부 검토(Boot 4/Hibernate 7 호환성 먼저 확인).
 
-### S4. Seller / Product — 1:0..1, M:N 학습 (브랜치 `feature/s4-seller-product`)
+### S4. Seller / Product — 1:0..1, M:N 학습 — 완료 (2026-10-27, PR #3)
 - [x] (시작 전 결정, 2026-10-19) **역할은 DB(`USER.role`: `USER`/`SELLER`)가 기준이고 로그인 시 JWT의 `role` 클레임에 담는다**(요청마다 DB 조회 없음 → S8 커넥션 풀 측정 오염 방지, 판매자 등록 후 **재로그인 필요**를 명세에 명시). 판매자 전용 API는 시큐리티 권한(`hasRole('SELLER')`)으로 막고 `AccessDeniedHandler`로 403 `FORBIDDEN_ACCESS`를 `ApiResponse`로 응답 / 판매자 등록 응답에서 `uid` 제거 / 검증 가정값: `businessNum` `123-45-67890` 형식, `storeName` 필수·100자, 상품 `name` 필수·100자, `category` 필수(`ALBUM`/`GOODS`), `basePrice` 1 이상, `description` 선택·1000자 / 새 에러 코드 `ALREADY_SELLER`(409), `DUPLICATE_BUSINESS_NUM`(409) / `PRODUCT_SELLER`는 대리 키 `id` + `(sid, pid)` UNIQUE / 상품 조회 API는 S4 필수 범위 아님(S5 공동구매 조회에 포함) / 상품 등록은 신규 상품 + 요청자 매핑만. **기존 상품을 다른 판매자가 취급 목록에 추가하는 API는 시간이 남으면 구현**(같은 모델을 A·B 유통사가 각각 파는 의도, 구현 전까지는 같은 상품을 각자 등록하면 중복 상품이 생김) → 명세 §2.2~2.3·§3.1·§6, openapi, requirements에 반영
-- [ ] `Role` enum + `User.role` 컬럼(기본 `USER`), 로그인 시 토큰에 `role` 클레임 추가(`JwtTokenProvider`), `JwtAuthenticationFilter`가 클레임을 권한(`ROLE_*`)으로 설정
-- [ ] `AccessDeniedHandler`(403 `FORBIDDEN_ACCESS` + `ApiResponse`)와 `SecurityConfig`의 경로별 권한(`/api/v1/products` 등은 `SELLER`)
-- [ ] `Seller`(`@OneToOne User`, UNIQUE 외래키) + `SellerRepository` + 판매자 등록 서비스·API(`POST /api/v1/users/sellers`, 등록 시 `role`을 `SELLER`로 변경)
-- [ ] `Product`(+`ProductCategory` enum, `@Enumerated(STRING)`), `ProductSeller`(중간 엔티티) + 상품 등록 서비스·API(`POST /api/v1/products`, 상품과 취급 관계를 한 트랜잭션으로 저장)
-- [ ] 테스트(AI 작성): 서비스 단위 + 통합(판매자 등록 201/409/400, 재로그인 전 토큰은 `USER`라 상품 등록 403, 재로그인 후 201, 비판매자 403, 취급 관계 저장)
+- [x] `Role` enum + `User.role` 컬럼(기본 `USER`), 로그인 시 토큰에 `role` 클레임 추가(`JwtTokenProvider`), `JwtAuthenticationFilter`가 클레임을 권한(`ROLE_*`)으로 설정
+- [x] `AccessDeniedHandler`(403 `FORBIDDEN_ACCESS` + `ApiResponse`)와 `SecurityConfig`의 경로별 권한(`/api/v1/products` 등은 `SELLER`)
+- [x] `Seller`(`@OneToOne User`, UNIQUE 외래키) + `SellerRepository` + 판매자 등록 서비스·API(`POST /api/v1/users/sellers`, 등록 시 `role`을 `SELLER`로 변경)
+- [x] `Product`(+`ProductCategory` enum, `@Enumerated(STRING)`), `ProductSeller`(중간 엔티티) + 상품 등록 서비스·API(`POST /api/v1/products`, 상품과 취급 관계를 한 트랜잭션으로 저장)
+- [x] 테스트(AI 작성): 서비스 단위 + 통합(판매자 등록 201/409/400, 재로그인 전 토큰은 `USER`라 상품 등록 403, 재로그인 후 201, 비판매자 403, 취급 관계 저장)
 - [ ] (선택, 시간 남으면) 기존 상품을 내 취급 목록에 추가하는 API(`POST /api/v1/products/{pid}/sellers`, 404 `RESOURCE_NOT_FOUND`, 이미 취급 중이면 409 새 코드 필요) + 상품 조회 API
 - (주의) 개발용 MySQL의 `users` 테이블에 `role` 컬럼을 NOT NULL로 추가하면 기존 행(`ddl-auto: update`)이 문제될 수 있음 → 개발 DB 데이터는 테스트용이라 컨테이너 볼륨을 초기화하거나 기존 행에 `USER`를 채움(Flyway 도입 전의 한계)
+- (결과) `Role`/`User.role`/`becomeSeller()`, JWT `role` 클레임(없거나 모르는 값이면 `validateToken`이 false → 401), 필터의 `ROLE_*` 권한, `JwtAccessDeniedHandler`, `SecurityConfig`의 `/api/v1/products` `SELLER` 규칙, `Seller`(`@OneToOne`, `uid`·`businessNum` UNIQUE)·판매자 등록 API(`existsByUserUid`·`existsByBusinessNum` 확인 + 유일 제약 위반 변환), `Product`/`ProductCategory`/`ProductSeller`(`(sid, pid)` UNIQUE)·상품 등록 API(상품과 취급 관계 한 트랜잭션, 서비스에서 `Seller` 없으면 403 이중 방어). 테스트 다수(변이 확인 포함). 학습: 엔티티 생성자 규칙(`protected` 기본 생성자 vs `private`+`@Builder`), `unique`가 필요한 이유(동시 요청의 마지막 방어선), 요청 DTO는 필드가 아니라 메서드 파라미터
 
-### S5. GroupBuying — 비즈니스 메서드 + 상태 머신
-- [ ] `GroupBuying` + `GroupBuyingStatus`, 재고(`qty_limited`/`qty_sold`)·판매기간 메서드, 개설/목록/상세 API (목록은 페이징 도입)
+### S5. GroupBuying — 비즈니스 메서드 + 상태 머신 (브랜치 `feature/s5-groupbuying`, 2단계로 진행)
+- [x] (시작 전 결정, 2026-10-27) **`status`는 조회 시 현재 시각·재고로 계산한 유효 상태로 응답**(`ENDED` > `SOLD_OUT` > `UPCOMING` > `ONGOING`), 컬럼은 ERD대로 유지 / **`discountRate`는 요청에서 받지 않고 서버가 `(기본가-할인가)/기본가×100`을 소수 첫째 자리로 반올림해 계산·저장**(미결 ③ 해결) / 목록 `status` 필터에 `SOLD_OUT` 추가 / 개설은 `SELLER`만, **자신이 취급하는 상품**만(아니면 403, 없는 `pid`는 404) / 검증(가정값, 9가 반복되는 자릿수 상한 규칙: 코드는 `9_999_999`처럼 밑줄 표기): `round` 1~99, `qtyLimited` 1~99,999, `priceGroupbuying`·`basePrice` 1~9,999,999(금액 상한 통일), 할인가 ≤ 기본가, `startAt` < `endAt`, `endAt`은 현재 이후, 실패는 400 `INVALID_INPUT`(`INVALID_PERIOD`는 주문용) / `(sid, pid, round)` UNIQUE → 409 `DUPLICATE_ROUND` / 목록·상세는 로그인 사용자 모두 / 목록 `size` 기본 20·최대 100, 정렬 `startAt` 내림차순 / `remainingQty`는 응답 시 계산 / **QueryDSL 미도입**(상태 조건 하나뿐, 파생 쿼리/`@Query` + `fetch join`) → 명세 §3.2~3.4·§6, openapi, requirements에 반영
+- **S5-a**
+  - [ ] `GroupBuyingStatus` enum, `GroupBuying` 엔티티(`sid`/`pid` `@ManyToOne` LAZY, `qtyLimited`·`qtySold`, 기간, 가격, 할인율, `status`) + 도메인 메서드(유효 상태 계산, 재고 남음 확인 등), `(sid, pid, round)` UNIQUE
+  - [ ] `GroupBuyingRepository`, 개설 서비스·API(`POST /api/v1/groupbuyings`, `SELLER` 권한 규칙, `DUPLICATE_ROUND` 예외)
+  - [ ] 상세 조회 서비스·API(`GET /api/v1/groupbuyings/{gid}`, 상품·판매자 중첩 응답)
+- **S5-b**
+  - (결정, 2026-10-30) 상태 필터는 **상태별 조건을 쿼리로 표현**(`@Query` JPQL, `now`를 파라미터로: `UPCOMING`=`now<startAt`+재고 있음(판정 순서와 일치, 2026-10-30 A안 확정), `ONGOING`=`startAt≤now<endAt`+재고 있음, `SOLD_OUT`=`now<endAt`+재고 없음, `ENDED`=`now≥endAt`) / N+1은 **`join fetch`(product, seller)**로 해결 / 카운트 쿼리는 `countQuery`로 분리 / 응답은 `GroupBuyingListItemResponse` + 공용 `PageResponse<T>`(`common/response`) / 쿼리 수 테스트(hibernate 통계). `SOLD_OUT`은 결제 만료로 재고가 복구되면 `ONGOING`으로 돌아갈 수 있어 `ENDED`와 구분 유지
+  - [ ] `PageResponse<T>`(공용), `GroupBuyingListItemResponse`
+  - [ ] `GroupBuyingRepository`의 상태별 조회 쿼리(`join fetch` + `countQuery`)
+  - [ ] 목록 서비스·컨트롤러(`status`/`page`/`size` 검증, `size` 최대 100, 정렬 `startAt` 내림차순)
+  - [ ] 테스트(AI 작성): 상태 계산(경계 시각), 개설 검증·권한·중복, 목록 페이징·필터·N+1(쿼리 수), 상세 404
 
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)
 - [ ] `Order` + `OrderStatus`, `POST /api/v1/orders`(JWT 인증 사용자), 재고 차감 기본 흐름, 1인당 1개(요구사항 §2.3 초기 정책)
@@ -147,13 +158,14 @@
 ---
 
 ## ⚠️ Known Issues / Risk Items
-- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ `discountRate`는 기본가·할인가로 계산 가능한 파생값(저장 여부 결정) ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
+- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ (해결됨, 2026-10-27: 서버가 계산해 저장) `discountRate`는 기본가·할인가로 계산 가능한 파생값 ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
 - **(결정, 2026-10-10) 통합 테스트 DB:** 현재 H2(인메모리). 락·격리 수준·제약 동작이 MySQL과 다르므로 **S5 시작 전에 Testcontainers(MySQL)로 전환**한다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
 - **(알려진 한계) 검증 실패 응답에 필드별 상세 없음:** `INVALID_INPUT`의 `message`가 고정 문구라 어느 필드가 왜 틀렸는지 응답으로 알 수 없다. 명세상 `code`/`message`만 정의되어 있어 현재는 명세대로 동작하며, 프론트 연동 시 필요하면 필드 오류 목록을 추가한다.
 - **(해결됨, 2026-10-15) 인증 실패 시 403:** `JwtAuthenticationEntryPoint`로 401 `UNAUTHORIZED` + `ApiResponse`로 통일. 권한 부족(403) 처리는 역할이 생기는 S4에서 `AccessDeniedHandler`로 추가한다.
 - **(작업 방식, 2026-10-14) Git 흐름:** 슬라이스당 기능 브랜치(`feature/s3-address` 등) → PR → CI 통과 확인 → squash 병합. CI 결과는 `gh run list --commit <SHA>`로 확인하고, 푸시 전 `git show :<파일>`로 스테이징 내용이 비어 있지 않은지 점검한다. 테스트 코드는 AI가 작성한다(2026-10-13).
 - **(운영 전 조치) 개발용 값:** `docker-compose.yml`·`application.yml`의 DB 비밀번호(`apppassword` 등)는 개발용이다. 저장소를 Public으로 전환하거나 배포하기 전에 환경변수/시크릿으로 분리하고, 커밋 작성자 이메일 공개 여부도 확인할 것. `HomeController`와 swagger 노출도 운영에서는 제외.
 - **(작업 습관) 푸시 전 커밋 내용 확인:** `git status`의 `AM`/`MM`(스테이징과 작업본이 다름) 표시를 확인하고, 푸시 전에 `git show HEAD:<파일>`로 실제 커밋된 내용을 본다. (CI 파일이 빈 상태로 올라가 0초 만에 실패한 적 있음, 2026-10-10)
+- **(알려진 한계, 2026-10-27) 판매자 등록의 동시 요청 에러 코드:** 같은 사용자의 더블 클릭 등 동시 요청에서는 `existsBy...` 확인을 둘 다 통과한 뒤 DB 유일 제약이 막는데, 이때 `SellerService`의 `catch`가 원인(`uid` vs `businessNum`)을 구분하지 않고 `DUPLICATE_BUSINESS_NUM`(409)으로 응답한다. 클라이언트에 주는 신호(409 충돌)는 같아 영향은 작음. 개선 후보: `catch`에서 원인을 로그로 남기기, S8에서 락을 배운 뒤 사용자 행 락으로 정리.
 - **(해결됨, 2026-09-30) springdoc 버전:** Boot 4.0.6에 맞춰 2.6.0 → 3.1.1로 상향, `bootRun`에서 `/api-docs` 200 응답 확인.
 - **(정리 필요) 중복 스킬 디렉터리:** `.agent/`와 `.agents/` 양쪽에 동일한 `session-bootstrap`이 존재. 사용하는 쪽 하나만 남길지 결정 필요.
 - **(해결됨, 2026-09-30) Docker 3306 포트 충돌:** `ports are not available: exposing port TCP 0.0.0.0:3306 ... 500` 에러의 실제 원인은 Windows 로컬 `MySQL80` 서비스(mysqld)의 3306 점유. Docker Desktop 재시작으로는 해결되지 않음. 진단: `Get-NetTCPConnection -LocalPort 3306`.

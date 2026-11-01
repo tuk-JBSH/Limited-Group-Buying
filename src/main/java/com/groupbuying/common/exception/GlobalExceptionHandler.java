@@ -9,6 +9,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
@@ -53,6 +54,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleHttpMethodSupport(HttpRequestMethodNotSupportedException e) {
         log.error("That GET/PUT/POST/DELETE method is not supported", e);
         return toResponseEntity(ErrorCode.NOT_SUPPORTED_HTTP_METHOD);
+    }
+
+    // 잘못된 입력 400
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        log.warn("Method argument type mismatched", e);
+        return toResponseEntity(ErrorCode.INVALID_INPUT);
     }
 
     // ******************************

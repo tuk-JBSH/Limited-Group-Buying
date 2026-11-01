@@ -6,6 +6,7 @@ import com.groupbuying.global.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -38,7 +39,8 @@ public class SecurityConfig {
                         .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests((authorizeHttpRequests) ->
                         authorizeHttpRequests
-                                .requestMatchers("/api/v1/products").hasRole("SELLER")
+                                .requestMatchers(HttpMethod.POST, "/api/v1/products").hasRole("SELLER")
+                                .requestMatchers(HttpMethod.POST,"/api/v1/groupbuyings").hasRole("SELLER")
                                 .requestMatchers(SWAGGER_PATHS).permitAll()
                                 .requestMatchers(API_PUBLIC_PATHS).permitAll()
                                 .requestMatchers("/").permitAll() // root

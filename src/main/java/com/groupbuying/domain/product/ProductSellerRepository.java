@@ -5,4 +5,5 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ProductSellerRepository extends JpaRepository<ProductSeller, Long> {
+    boolean existsBySellerSidAndProductPid(Long sid, Long pid);
 }

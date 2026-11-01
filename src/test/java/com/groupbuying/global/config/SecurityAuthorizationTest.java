@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -25,6 +26,7 @@ class SecurityAuthorizationTest {
 
     private static final String PRODUCTS = "/api/v1/products";
     private static final String SELLERS = "/api/v1/users/sellers";
+    private static final String GROUP_BUYINGS = "/api/v1/groupbuyings";
 
     @Autowired
     private MockMvc mockMvc;
@@ -82,5 +84,30 @@ class SecurityAuthorizationTest {
     @DisplayName("판매자 등록 경로는 USER 역할도 호출할 수 있다 (권한 거절이 아니다)")
     void sellers_withUserRole_isNotRejected() throws Exception {
         assertThat(statusOf(SELLERS, bearer(Role.USER))).isNotIn(401, 403);
+    }
+
+    @Test
+    @DisplayName("공동구매 개설(POST)은 USER 역할이면 서비스에 닿기 전에 시큐리티 규칙이 403으로 막는다")
+    void groupBuyings_post_withUserRole_isForbiddenBySecurityRule() throws Exception {
+        mockMvc.perform(post(GROUP_BUYINGS)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(Role.USER))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.FORBIDDEN_ACCESS.name()));
+    }
+
+    @Test
+    @DisplayName("공동구매 개설(POST)은 SELLER 역할이면 권한 검사를 통과한다 (빈 본문이라 400)")
+    void groupBuyings_post_withSellerRole_passesAuthorization() throws Exception {
+        assertThat(statusOf(GROUP_BUYINGS, bearer(Role.SELLER))).isNotIn(401, 403);
+    }
+
+    @Test
+    @DisplayName("공동구매 조회(GET)는 USER 역할도 막히지 않는다 (메서드별 규칙: POST만 SELLER 전용)")
+    void groupBuyings_get_withUserRole_isNotForbidden() throws Exception {
+        int statusCode = mockMvc.perform(get(GROUP_BUYINGS).header(HttpHeaders.AUTHORIZATION, bearer(Role.USER)))
+                .andReturn().getResponse().getStatus();
+
+        assertThat(statusCode).isNotIn(401, 403);
     }
 }

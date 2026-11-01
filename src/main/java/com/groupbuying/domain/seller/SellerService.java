@@ -46,6 +46,7 @@ public class SellerService {
             saved = sellerRepository.save(seller);
         }catch(DataIntegrityViolationException e){
             throw new DuplicateBusinessNumException();
+            // TODO: 로그로 메세지명 남기기 또는 비관적 락으로 수정
         }
         user.becomeSeller();
 

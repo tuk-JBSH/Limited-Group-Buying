@@ -234,7 +234,7 @@
 }
 ```
 * **권한:** `SELLER` 역할을 가진 사용자만 호출할 수 있다 (토큰의 `role` 클레임 기준).
-* **검증 규칙 (2026-10-19 결정):** `name` 필수·최대 100자, `category` 필수(`ALBUM`/`GOODS`), `basePrice` 필수·1 이상(정수), `description` 선택·최대 1000자 (가정값).
+* **검증 규칙 (2026-10-19 결정):** `name` 필수·최대 100자, `category` 필수(`ALBUM`/`GOODS`), `basePrice` 필수·1~9,999,999(정수, 금액 상한은 모든 API에서 9,999,999원), `description` 선택·최대 1000자 (가정값).
 * **처리:** 상품을 저장하고 요청한 판매자와의 취급 관계(`PRODUCT_SELLER`)를 함께 저장한다 (같은 트랜잭션). 상품은 판매자 여러 명이 취급할 수 있는 구조(N:M)이나, 이 API는 **신규 상품을 만들면서 요청자 한 명과만** 매핑한다. 이미 있는 상품을 다른 판매자의 취급 목록에 추가하는 API(예: `POST /api/v1/products/{pid}/sellers`)는 **시간이 남으면 구현할 예정**이며(S4 필수 범위 아님), 그 전까지는 같은 상품을 각자 등록하면 중복 상품이 생긴다.
 * **실패 응답:** `400 INVALID_INPUT`, `401 UNAUTHORIZED`, `403 FORBIDDEN_ACCESS` (`SELLER`가 아닌 사용자)
 
@@ -248,11 +248,14 @@
   "round": 1,
   "qtyLimited": 100,
   "priceGroupbuying": 99000,
-  "discountRate": 34.0,
   "startAt": "2026-08-21T10:00:00",
   "endAt": "2026-08-21T18:00:00"
 }
 ```
+* **권한:** `SELLER` 역할만 호출할 수 있다. 개설 대상 상품은 **요청한 판매자가 취급하는 상품**(`PRODUCT_SELLER`)이어야 한다.
+* **검증 규칙 (2026-10-28 확정, 범위는 가정값):** `pid` 필수·1 이상. `round` 필수·1~99. `qtyLimited` 필수·1~99,999. `priceGroupbuying` 필수·1~9,999,999이며 상품 기본가(`basePrice`) 이하. `startAt`·`endAt` 필수(ISO-8601 날짜시간, 예 `2026-08-21T10:00:00`), `startAt`은 `endAt`보다 이전, `endAt`은 현재 시각 이후 (`startAt`은 과거여도 되며 이 경우 개설 즉시 진행 중). 검증 실패는 모두 `400 INVALID_INPUT`이다 (`INVALID_PERIOD`는 주문 시점의 판매 기간 오류 전용). 기본가 초과 여부와 `pid` 존재·취급 여부는 서비스에서 확인한다.
+* **할인율:** `discountRate`는 요청에서 받지 않고 서버가 `(basePrice - priceGroupbuying) / basePrice × 100`을 소수 첫째 자리로 반올림해 계산·저장한다.
+* **중복 규칙:** 같은 판매자가 같은 상품에 같은 회차(`round`)를 두 번 개설할 수 없다 (`(sid, pid, round)` UNIQUE).
 * **Response (201 Created):**
 ```json
 {
@@ -273,13 +276,19 @@
   "error": null
 }
 ```
+* **실패 응답:** `400 INVALID_INPUT`, `401 UNAUTHORIZED`, `403 FORBIDDEN_ACCESS` (`SELLER`가 아니거나 취급하지 않는 상품), `404 RESOURCE_NOT_FOUND` (존재하지 않는 `pid`), `409 DUPLICATE_ROUND` (이미 개설된 회차)
 
 ### 3.3 [GET] 공동구매 목록 조회 (F-GB-02)
 * **Endpoint:** `GET /api/v1/groupbuyings`
 * **Query Parameters:**
-  * `status`: `UPCOMING` | `ONGOING` | `ENDED` (Optional, 기본값: 전체)
+  * `status`: `UPCOMING` | `ONGOING` | `SOLD_OUT` | `ENDED` (Optional, 기본값: 전체)
   * `page`: 페이지 번호 (0-indexed, 기본값: `0`)
-  * `size`: 페이지 크기 (기본값: `20`)
+  * `size`: 페이지 크기 (기본값: `20`, 최대 `100`)
+* **인증:** 로그인한 사용자(`USER`, `SELLER`)가 조회할 수 있다.
+* **정렬:** 시작 일시(`startAt`) 내림차순 (최근에 시작하는 공동구매가 먼저).
+* **상태 판정:** `status`는 저장값이 아니라 **현재 시각과 재고로 계산한 유효 상태**로 응답·필터링한다 (아래 §3.4 참고).
+* **상태별 조회 조건 (2026-10-30 확정, `now`는 요청 시각):** `UPCOMING` = `now < startAt` 이고 `qtySold < qtyLimited` (§3.4의 판정 순서에 따라 품절이면 시작 전이라도 `SOLD_OUT`) / `ONGOING` = `startAt ≤ now < endAt` 이고 `qtySold < qtyLimited` / `SOLD_OUT` = `now < endAt` 이고 `qtySold ≥ qtyLimited` / `ENDED` = `now ≥ endAt`. 한 공동구매는 정확히 하나의 상태에 속한다. `SOLD_OUT`은 결제 만료로 재고가 복구되면 `ONGOING`으로 돌아갈 수 있으므로 `ENDED`와 구분한다.
+* **참고:** `remainingQty`는 저장하지 않고 응답 시 `qtyLimited - qtySold`로 계산한다.
 * **Response (200 OK):**
 ```json
 {
@@ -314,9 +323,12 @@
   "error": null
 }
 ```
+* **실패 응답:** `400 INVALID_INPUT` (잘못된 `status` 값, 음수 `page`, 범위를 벗어난 `size`), `401 UNAUTHORIZED`
 
 ### 3.4 [GET] 공동구매 상세 조회 (F-GB-03)
 * **Endpoint:** `GET /api/v1/groupbuyings/{gid}`
+* **인증:** 로그인한 사용자(`USER`, `SELLER`)가 조회할 수 있다.
+* **유효 상태 판정 (2026-10-27 결정):** 현재 시각 `now`와 재고로 계산한다. ① `now ≥ endAt`이면 `ENDED` ② 아니면 `qtySold ≥ qtyLimited`이면 `SOLD_OUT` ③ 아니면 `now < startAt`이면 `UPCOMING` ④ 그 외 `ONGOING`. (`ENDED`가 가장 우선이며, 품절 상태에서도 마감 시각이 지나면 `ENDED`.)
 * **Response (200 OK):**
 ```json
 {
@@ -346,6 +358,7 @@
   "error": null
 }
 ```
+* **실패 응답:** `401 UNAUTHORIZED`, `404 RESOURCE_NOT_FOUND` (존재하지 않는 `gid`)
 
 ---
 
@@ -563,4 +576,5 @@
 | **409 Conflict** | `DUPLICATE_EMAIL` | "이미 사용 중인 이메일입니다." | 이미 가입된 이메일로 회원가입 시도 |
 | **409 Conflict** | `ALREADY_SELLER` | "이미 판매자로 등록된 사용자입니다." | 이미 `SELLER`인 사용자가 판매자 등록을 다시 요청 |
 | **409 Conflict** | `DUPLICATE_BUSINESS_NUM` | "이미 등록된 사업자등록번호입니다." | 다른 판매자가 사용 중인 사업자등록번호로 등록 시도 |
+| **409 Conflict** | `DUPLICATE_ROUND` | "이미 개설된 회차입니다." | 같은 판매자가 같은 상품에 같은 회차의 공동구매를 다시 개설 |
 | **500 Internal Server Error** | `INTERNAL_SERVER_ERROR` | "서버 내부 오류가 발생했습니다." | 예상치 못한 서버 예외 (상세 원인은 응답에 노출하지 않고 서버 로그에만 기록) |
