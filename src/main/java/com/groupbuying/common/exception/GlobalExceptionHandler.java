@@ -58,8 +58,8 @@ public class GlobalExceptionHandler {
 
     // 잘못된 입력 400
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ApiResponse<Void>> handleHttpMethodSupport(MethodArgumentTypeMismatchException e) {
-        log.error("Method argument type mismatched", e);
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        log.warn("Method argument type mismatched", e);
         return toResponseEntity(ErrorCode.INVALID_INPUT);
     }
 

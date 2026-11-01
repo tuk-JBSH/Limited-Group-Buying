@@ -3,7 +3,6 @@ package com.groupbuying.domain.groupbuying.dto;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingStatus;
 import com.groupbuying.domain.product.Product;
-import com.groupbuying.domain.product.ProductCategory;
 import com.groupbuying.domain.seller.Seller;
 import lombok.Getter;
 
@@ -72,7 +71,6 @@ public class GroupBuyingDetailResponse {
         ProductSummary product = new ProductSummary(prod.getPid(), prod.getBasePrice(),
                 prod.getName(), prod.getDescription());
         SellerSummary seller = new SellerSummary(slr.getSid(), slr.getStoreName());
-
 
         return new GroupBuyingDetailResponse(groupBuying.getGid(), groupBuying.getRound(), product,
                 seller, groupBuying.getQtyLimited(), groupBuying.getQtySold(), groupBuying.remainingQty(),
