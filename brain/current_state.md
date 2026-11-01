@@ -160,7 +160,7 @@
 ---
 
 ## ⚠️ Known Issues / Risk Items
-- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ (해결됨, 2026-10-27: 서버가 계산해 저장) `discountRate`는 기본가·할인가로 계산 가능한 파생값 ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
+- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ (해결됨, 2026-10-27: 서버가 계산해 저장) `discountRate`는 기본가·할인가로 계산 가능한 파생값 ④ (해결됨, 2026-11-01: S6은 진행 중 주문이 있으면 기존 주문을 200으로 반환, 동시 요청 보호는 S8) ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
 - **(해결됨, 2026-11-01, PR #6) 통합 테스트 DB:** H2에서 MySQL 8.0 Testcontainers로 전환(`MySqlTestContainerConfig`, `@ServiceConnection`, H2 의존성 제거). 로컬 테스트에는 Docker 실행이 필요하다. 락·격리 수준·제약 동작이 H2와 달라서 전환했다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
 - **(알려진 한계) 검증 실패 응답에 필드별 상세 없음:** `INVALID_INPUT`의 `message`가 고정 문구라 어느 필드가 왜 틀렸는지 응답으로 알 수 없다. 명세상 `code`/`message`만 정의되어 있어 현재는 명세대로 동작하며, 프론트 연동 시 필요하면 필드 오류 목록을 추가한다.
 - **(해결됨, 2026-10-15) 인증 실패 시 403:** `JwtAuthenticationEntryPoint`로 401 `UNAUTHORIZED` + `ApiResponse`로 통일. 권한 부족(403) 처리는 역할이 생기는 S4에서 `AccessDeniedHandler`로 추가한다.

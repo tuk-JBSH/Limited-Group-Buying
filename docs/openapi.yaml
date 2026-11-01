@@ -370,6 +370,12 @@ paths:
             schema:
               $ref: '#/components/schemas/OrderCreateRequest'
       responses:
+        '200':
+          description: 같은 공동구매에 진행 중인 주문이 이미 있어 새로 만들지 않고 기존 주문을 반환 (중복 요청 멱등)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponseEnvelope'
         '201':
           description: 주문 생성 성공 및 결제 대기
           content:
@@ -377,15 +383,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/OrderResponseEnvelope'
         '400':
-          description: 비즈니스 정책 위반 (판매 기간 아님, 1인당 구매 수량 초과 등)
+          description: 입력 오류(INVALID_INPUT), 판매 기간 아님(INVALID_PERIOD), 1인당 구매 수량 초과(EXCEEDED_MAX_QUANTITY)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponseEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 존재하지 않는 공동구매 (RESOURCE_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
         '409':
-          description: 잔여 재고 부족 (품절) 또는 동시성 충돌
+          description: 잔여 재고 부족 (OUT_OF_STOCK)
           content:
             application/json:
               schema:
@@ -1121,10 +1133,6 @@ components:
           format: int64
           example: 10001
         gid:
-          type: integer
-          format: int64
-          example: 1
-        uid:
           type: integer
           format: int64
           example: 1
