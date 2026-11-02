@@ -1,5 +1,7 @@
 package com.groupbuying.domain.order;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,4 +17,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             """)
     Optional<Order> findActiveOrder(@Param("uid") Long uid, @Param("gid") Long gid,
                                     @Param("orderStatus") List<OrderStatus> orderStatus);
+
+    @Query(countQuery = """
+            SELECT COUNT(o) FROM Order o WHERE o.user.uid = :uid
+            """,
+            value = """
+            SELECT o FROM Order o JOIN FETCH o.groupBuying gb JOIN FETCH gb.product
+                        WHERE o.user.uid = :uid
+            """
+    )
+    Page<Order> findMyOrders(@Param("uid") Long uid, Pageable pageable);
 }
