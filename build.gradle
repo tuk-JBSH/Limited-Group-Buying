@@ -44,6 +44,10 @@ dependencies {
     // Database
     runtimeOnly 'com.mysql:mysql-connector-j'
 
+    // 스키마 마이그레이션 (db/migration/V*.sql). MySQL 8 지원은 flyway-mysql 모듈이 담당
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-mysql'
+
     // JWT - Source: https://mvnrepository.com/artifact/io.jsonwebtoken/jjwt-impl
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.13.0'
     // JWT - Source: https://mvnrepository.com/artifact/io.jsonwebtoken/jjwt-jackson
