@@ -5,10 +5,10 @@ services:
     container_name: limited-gb-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?.env에 MYSQL_ROOT_PASSWORD를 설정하세요 (.env.example 참고)}
       MYSQL_DATABASE: groupbuying
-      MYSQL_USER: appuser
-      MYSQL_PASSWORD: apppassword
+      MYSQL_USER: ${DB_USERNAME:-appuser}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?.env에 DB_PASSWORD를 설정하세요 (.env.example 참고)}
       TZ: Asia/Seoul
     command:
       - --character-set-server=utf8mb4
