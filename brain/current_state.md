@@ -146,7 +146,8 @@
 - (알려진 한계) 개설 시 `existsById`+`findById` 이중 조회 잔존(선택 정리), (해결됨) CI 액션 v5 상향(PR #5), 통합 테스트 DB는 Testcontainers MySQL로 전환(PR #6)
 
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)
-- [ ] `Order` + `OrderStatus`, `POST /api/v1/orders`(JWT 인증 사용자), 재고 차감 기본 흐름, 1인당 1개(요구사항 §2.3 초기 정책)
+- [x] (PR #7, 2026-11-02) `Order` + `OrderStatus`, `POST /api/v1/orders`, 재고 선차감(`reserveStock`/`releaseStock`), 1인당 1개, 진행 중 주문 반환(200)
+- [ ] 조회: 내 주문 목록 §4.2, 상세 §4.4(본인만). **§4.3 관리자 조회는 `ADMIN` 역할 도입 시 구현 예정**(현재 범위 아님, 2026-11-02 결정) / 목록 `createdAt` 내림차순·size 기본 20·최대 100 / 타인 주문 상세는 403 `FORBIDDEN_ACCESS`
 - [ ] 5분 만료(`expires_at`), 상태 불변성(`Rule-ORD-03`), 취소 API는 기본 흐름 통과 후 추가
 
 ### S7. Payment — 결제 승인
