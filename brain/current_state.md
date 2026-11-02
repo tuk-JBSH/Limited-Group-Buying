@@ -165,7 +165,8 @@
 - **(알려진 한계) 검증 실패 응답에 필드별 상세 없음:** `INVALID_INPUT`의 `message`가 고정 문구라 어느 필드가 왜 틀렸는지 응답으로 알 수 없다. 명세상 `code`/`message`만 정의되어 있어 현재는 명세대로 동작하며, 프론트 연동 시 필요하면 필드 오류 목록을 추가한다.
 - **(해결됨, 2026-10-15) 인증 실패 시 403:** `JwtAuthenticationEntryPoint`로 401 `UNAUTHORIZED` + `ApiResponse`로 통일. 권한 부족(403) 처리는 역할이 생기는 S4에서 `AccessDeniedHandler`로 추가한다.
 - **(작업 방식, 2026-10-14) Git 흐름:** 슬라이스당 기능 브랜치(`feature/s3-address` 등) → PR → CI 통과 확인 → squash 병합. CI 결과는 `gh run list --commit <SHA>`로 확인하고, 푸시 전 `git show :<파일>`로 스테이징 내용이 비어 있지 않은지 점검한다. 테스트 코드는 AI가 작성한다(2026-10-13).
-- **(운영 전 조치) 개발용 값:** `docker-compose.yml`·`application.yml`의 DB 비밀번호(`apppassword` 등)는 개발용이다. 저장소를 Public으로 전환하거나 배포하기 전에 환경변수/시크릿으로 분리하고, 커밋 작성자 이메일 공개 여부도 확인할 것. `HomeController`와 swagger 노출도 운영에서는 제외.
+- **(해결됨, 2026-11-02) 개발용 DB 비밀번호:** `application.yml`은 `${DB_USERNAME:appuser}`, `${DB_PASSWORD}`(기본값 없음)로, `docker-compose.yml`은 `.env`의 `DB_PASSWORD`·`MYSQL_ROOT_PASSWORD`(없으면 compose 실행 실패)로 바꿨다. 루트의 `.env`는 `spring.config.import`로 앱이 직접 읽는다(`.env.example` 참고). 이미 만들어진 MySQL 볼륨의 비밀번호는 환경변수를 바꿔도 안 바뀌므로 기존 값을 `.env`에 그대로 넣거나 볼륨을 초기화한다. **저장소를 Public으로 전환하기 전에는 커밋 작성자 이메일 공개 여부와 `HomeController`·swagger 노출도 확인할 것.**
+- **(해결됨, 2026-11-02) springdoc 키 오타:** `spring doc:` → `springdoc:` (36602ec에서 생긴 오타). `/api-docs`가 다시 열리고 SecurityConfig의 허용 경로와 맞는다.
 - **(작업 습관) 푸시 전 커밋 내용 확인:** `git status`의 `AM`/`MM`(스테이징과 작업본이 다름) 표시를 확인하고, 푸시 전에 `git show HEAD:<파일>`로 실제 커밋된 내용을 본다. (CI 파일이 빈 상태로 올라가 0초 만에 실패한 적 있음, 2026-10-10)
 - **(알려진 한계, 2026-10-27) 판매자 등록의 동시 요청 에러 코드:** 같은 사용자의 더블 클릭 등 동시 요청에서는 `existsBy...` 확인을 둘 다 통과한 뒤 DB 유일 제약이 막는데, 이때 `SellerService`의 `catch`가 원인(`uid` vs `businessNum`)을 구분하지 않고 `DUPLICATE_BUSINESS_NUM`(409)으로 응답한다. 클라이언트에 주는 신호(409 충돌)는 같아 영향은 작음. 개선 후보: `catch`에서 원인을 로그로 남기기, S8에서 락을 배운 뒤 사용자 행 락으로 정리.
 - **(해결됨, 2026-09-30) springdoc 버전:** Boot 4.0.6에 맞춰 2.6.0 → 3.1.1로 상향, `bootRun`에서 `/api-docs` 200 응답 확인.
