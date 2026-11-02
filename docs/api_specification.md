@@ -382,7 +382,6 @@
   "data": {
     "oid": 10001,
     "gid": 1,
-    "uid": 1,
     "deliveryAddress": "서울특별시 강남구 테헤란로 123 4층",
     "qty": 1,
     "unitPrice": 99000,
@@ -394,6 +393,12 @@
   "error": null
 }
 ```
+
+* **인증:** JWT 필요(일반 사용자 모두 가능). 주문자는 토큰의 `uid`로 정하며 요청 본문으로 받지 않는다(응답에도 `uid`를 싣지 않음).
+* **검증 규칙 (2026-11-01 확정, 가정값):** `gid` 필수·1 이상. `qty` 필수·1 이상이며 **1인당 최대 수량(현재 1, 서비스의 상수)을 넘으면 `400 EXCEEDED_MAX_QUANTITY`** (DB는 제한 없이 저장, 정책 변경 시 상수만 수정). `deliveryAddress` 필수·255자 이하, 주문 시점의 문자열을 그대로 저장한다(이후 주소가 바뀌어도 주문은 그대로). `unitPrice`는 서버가 공동구매의 `priceGroupbuying`으로, `totalAmount`는 `unitPrice × qty`로 계산하며 `expiresAt`은 `createdAt` + 5분이다.
+* **서비스 확인 순서:** ① `gid` 존재(`404 RESOURCE_NOT_FOUND`) ② 같은 사용자의 같은 공동구매에 진행 중(`ORDER_CREATED`/`PAYMENT_COMPLETED`)인 주문이 있으면 새로 만들지 않고 **기존 주문을 `200 OK`로 반환**(중복 요청 멱등, 요구사항 §6) ③ 판매 기간 아님(`400 INVALID_PERIOD`) ④ 수량 초과(`400 EXCEEDED_MAX_QUANTITY`, 위반 시 서버 `warn` 로그) ⑤ 재고 부족(`409 OUT_OF_STOCK`) → 통과하면 `qtySold`를 `qty`만큼 증가시키고 주문 저장. `CANCELLED`된 주문은 진행 중으로 보지 않아 다시 주문할 수 있다.
+* **실패 응답:** `400 INVALID_INPUT`, `400 INVALID_PERIOD`, `400 EXCEEDED_MAX_QUANTITY`, `401 UNAUTHORIZED`, `404 RESOURCE_NOT_FOUND`, `409 OUT_OF_STOCK`
+* **참고(동시성):** 이 단계는 락 없이 구현한다. 같은 사용자의 동시 중복 요청과 재고 오버셀은 S8에서 재현·해결한다.
 
 ### 4.2 [GET] 내 주문 목록 조회 (F-ORD-02)
 * **Endpoint:** `GET /api/v1/orders`

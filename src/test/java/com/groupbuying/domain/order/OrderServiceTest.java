@@ -1,0 +1,264 @@
+package com.groupbuying.domain.order;
+
+import com.groupbuying.common.exception.ExceededMaxQuantityException;
+import com.groupbuying.common.exception.InvalidPeriodException;
+import com.groupbuying.common.exception.OutOfStockException;
+import com.groupbuying.common.exception.ResourceNotFoundException;
+import com.groupbuying.common.exception.UnauthorizedException;
+import com.groupbuying.domain.groupbuying.GroupBuying;
+import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
+import com.groupbuying.domain.order.dto.OrderCreateRequest;
+import com.groupbuying.domain.user.User;
+import com.groupbuying.domain.user.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+// 서비스는 LocalDateTime.now()를 직접 쓰므로, 공동구매의 기간을 "지금" 기준 상대 시각으로 만든다.
+@ExtendWith(MockitoExtension.class)
+class OrderServiceTest {
+
+    private static final Long UID = 1L;
+    private static final Long GID = 3L;
+    private static final List<OrderStatus> ACTIVE =
+            List.of(OrderStatus.ORDER_CREATED, OrderStatus.PAYMENT_COMPLETED);
+
+    @Mock
+    private OrderRepository orderRepository;
+    @Mock
+    private GroupBuyingRepository groupBuyingRepository;
+    @Mock
+    private UserRepository userRepository;
+    @InjectMocks
+    private OrderService orderService;
+
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        user = User.builder().email("a@abc.com").password("hashed").name("테스트").build();
+    }
+
+    private GroupBuying groupBuying(int qtyLimited, int qtySold, LocalDateTime startAt, LocalDateTime endAt) {
+        GroupBuying groupBuying = GroupBuying.builder().round(1).qtyLimited(qtyLimited)
+                .priceGroupbuying(99000).discountRate(34.0).startAt(startAt).endAt(endAt).build();
+        ReflectionTestUtils.setField(groupBuying, "gid", GID);
+        ReflectionTestUtils.setField(groupBuying, "qtySold", qtySold);
+        return groupBuying;
+    }
+
+    private GroupBuying ongoing(int qtyLimited, int qtySold) {
+        LocalDateTime now = LocalDateTime.now();
+        return groupBuying(qtyLimited, qtySold, now.minusHours(1), now.plusHours(1));
+    }
+
+    private OrderCreateRequest request(int qty) {
+        return OrderCreateRequest.builder().gid(GID).qty(qty).deliveryAddress("서울특별시 강남구 테헤란로 123").build();
+    }
+
+    private void givenUserAndGroupBuying(GroupBuying groupBuying) {
+        given(userRepository.findById(UID)).willReturn(Optional.of(user));
+        given(groupBuyingRepository.findById(GID)).willReturn(Optional.of(groupBuying));
+    }
+
+    @Test
+    @DisplayName("성공: 재고가 선차감되고 ORDER_CREATED 주문이 저장되며 created=true로 반환된다")
+    void createOrder_success() {
+        GroupBuying groupBuying = ongoing(100, 10);
+        givenUserAndGroupBuying(groupBuying);
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+        given(orderRepository.save(any(Order.class))).willAnswer(inv -> {
+            Order order = inv.getArgument(0);
+            ReflectionTestUtils.setField(order, "oid", 10001L);
+            return order;
+        });
+
+        LocalDateTime before = LocalDateTime.now();
+        OrderResult result = orderService.createOrder(UID, request(1));
+        LocalDateTime after = LocalDateTime.now();
+
+        assertThat(result.isCreated()).isTrue();
+        assertThat(result.getOrderResponse().getOid()).isEqualTo(10001L);
+        assertThat(result.getOrderResponse().getGid()).isEqualTo(GID);
+        assertThat(groupBuying.getQtySold()).isEqualTo(11);
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(captor.capture());
+        Order saved = captor.getValue();
+        assertThat(saved.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+        assertThat(saved.getQty()).isEqualTo(1);
+        assertThat(saved.getUnitPrice()).isEqualTo(99000);
+        assertThat(saved.getTotalAmount()).isEqualTo(99000);
+        assertThat(saved.getDeliveryAddress()).isEqualTo("서울특별시 강남구 테헤란로 123");
+        assertThat(saved.getExpiresAt()).isEqualTo(saved.getCreatedAt().plusMinutes(5));
+        assertThat(saved.getCreatedAt()).isBetween(before, after);   // 서비스가 정한 now가 그대로 생성 시각이 된다
+        assertThat(saved.getGroupBuying()).isSameAs(groupBuying);
+    }
+
+    @Test
+    @DisplayName("마지막 1개를 주문하면 성공하고 품절이 된다 (재고 경계)")
+    void createOrder_lastOne_succeeds() {
+        GroupBuying groupBuying = ongoing(100, 99);
+        givenUserAndGroupBuying(groupBuying);
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+        given(orderRepository.save(any(Order.class))).willAnswer(inv -> inv.getArgument(0));
+
+        OrderResult result = orderService.createOrder(UID, request(1));
+
+        assertThat(result.isCreated()).isTrue();
+        assertThat(groupBuying.getQtySold()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("진행 중 주문이 있으면 새로 만들지 않고 기존 주문을 created=false로 반환한다 (재고·저장 변화 없음)")
+    void createOrder_existingActive_returnsExisting() {
+        GroupBuying groupBuying = ongoing(100, 10);
+        givenUserAndGroupBuying(groupBuying);
+        Order existing = Order.builder().groupBuying(groupBuying).user(user).deliveryAddress("기존 주소")
+                .qty(1).unitPrice(99000).totalAmount(99000).createdAt(LocalDateTime.now().minusMinutes(1)).build();
+        ReflectionTestUtils.setField(existing, "oid", 777L);
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.of(existing));
+
+        OrderResult result = orderService.createOrder(UID, request(1));
+
+        assertThat(result.isCreated()).isFalse();
+        assertThat(result.getOrderResponse().getOid()).isEqualTo(777L);
+        assertThat(result.getOrderResponse().getDeliveryAddress()).isEqualTo("기존 주소");
+        assertThat(groupBuying.getQtySold()).isEqualTo(10);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("기존 주문 반환은 판매 기간·품절 검사보다 먼저다 (마감 후에도 내 주문 응답은 동일)")
+    void createOrder_existingActive_beforePeriodAndStockChecks() {
+        LocalDateTime now = LocalDateTime.now();
+        GroupBuying ended = groupBuying(100, 100, now.minusHours(3), now.minusHours(1));
+        givenUserAndGroupBuying(ended);
+        Order existing = Order.builder().groupBuying(ended).user(user).deliveryAddress("주소")
+                .qty(1).unitPrice(99000).totalAmount(99000).createdAt(now.minusHours(2)).build();
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.of(existing));
+
+        OrderResult result = orderService.createOrder(UID, request(5));
+
+        assertThat(result.isCreated()).isFalse();
+    }
+
+    @Test
+    @DisplayName("사용자가 없으면 UnauthorizedException")
+    void createOrder_userNotFound() {
+        given(userRepository.findById(UID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(UnauthorizedException.class);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("공동구매가 없으면 ResourceNotFoundException")
+    void createOrder_groupBuyingNotFound() {
+        given(userRepository.findById(UID)).willReturn(Optional.of(user));
+        given(groupBuyingRepository.findById(GID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(ResourceNotFoundException.class);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("오픈 전(UPCOMING)이면 InvalidPeriodException, 재고·저장 변화 없음")
+    void createOrder_upcoming_throwsInvalidPeriod() {
+        LocalDateTime now = LocalDateTime.now();
+        GroupBuying upcoming = groupBuying(100, 0, now.plusHours(1), now.plusHours(2));
+        givenUserAndGroupBuying(upcoming);
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(InvalidPeriodException.class);
+        assertThat(upcoming.getQtySold()).isZero();
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("마감 후(ENDED)이면 InvalidPeriodException (재고가 남아 있어도)")
+    void createOrder_ended_throwsInvalidPeriod() {
+        LocalDateTime now = LocalDateTime.now();
+        GroupBuying ended = groupBuying(100, 0, now.minusHours(2), now.minusSeconds(1));
+        givenUserAndGroupBuying(ended);
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(InvalidPeriodException.class);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("기간 안에서 품절이면 INVALID_PERIOD가 아니라 OutOfStockException")
+    void createOrder_soldOutWithinPeriod_throwsOutOfStock() {
+        GroupBuying soldOut = ongoing(100, 100);
+        givenUserAndGroupBuying(soldOut);
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(OutOfStockException.class);
+        assertThat(soldOut.getQtySold()).isEqualTo(100);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("최대 수량(1)을 넘으면 ExceededMaxQuantityException, 재고·저장 변화 없음")
+    void createOrder_overMaxQuantity_throws() {
+        GroupBuying groupBuying = ongoing(100, 10);
+        givenUserAndGroupBuying(groupBuying);
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(ExceededMaxQuantityException.class);
+        assertThat(groupBuying.getQtySold()).isEqualTo(10);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("검사 순서: 수량 초과가 재고 부족보다 먼저 판정된다")
+    void createOrder_overMaxQuantity_beforeOutOfStock() {
+        givenUserAndGroupBuying(ongoing(100, 100));
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(ExceededMaxQuantityException.class);
+    }
+
+    @Test
+    @DisplayName("검사 순서: 판매 기간이 수량 초과보다 먼저 판정된다")
+    void createOrder_period_beforeMaxQuantity() {
+        LocalDateTime now = LocalDateTime.now();
+        givenUserAndGroupBuying(groupBuying(100, 0, now.plusHours(1), now.plusHours(2)));
+        given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(InvalidPeriodException.class);
+    }
+
+    @Test
+    @DisplayName("진행 중 주문 조회에는 ORDER_CREATED, PAYMENT_COMPLETED 두 상태만 넘긴다 (CANCELLED 제외)")
+    void createOrder_queriesOnlyActiveStatuses() {
+        givenUserAndGroupBuying(ongoing(100, 0));
+        given(orderRepository.findActiveOrder(eq(UID), eq(GID), any())).willReturn(Optional.empty());
+        given(orderRepository.save(any(Order.class))).willAnswer(inv -> inv.getArgument(0));
+
+        orderService.createOrder(UID, request(1));
+
+        ArgumentCaptor<List<OrderStatus>> captor = ArgumentCaptor.forClass(List.class);
+        verify(orderRepository).findActiveOrder(eq(UID), eq(GID), captor.capture());
+        assertThat(captor.getValue()).containsExactlyInAnyOrder(OrderStatus.ORDER_CREATED, OrderStatus.PAYMENT_COMPLETED);
+    }
+}

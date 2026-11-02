@@ -143,7 +143,7 @@
   - [x] 목록 서비스·컨트롤러(`status`/`page`/`size` 검증, `size` 최대 100, 정렬 `startAt` 내림차순)
   - [x] 테스트(AI 작성): 상태 계산(경계 시각), 개설 검증·권한·중복, 목록 페이징·필터·N+1(쿼리 수), 상세 404
 - (결과, 2026-11-01, PR #4 squash `a4201d8`) `GroupBuying`(유효 상태 계산·`remainingQty`)·개설/상세/목록 API, 상태별 `@Query` 5개(`join fetch`+`countQuery`), `PageResponse<T>`, 타입 불일치 400 핸들러. 테스트 도메인 10·서비스 12·통합 21·저장소 5 + 권한 규칙, 변이 확인 완료. 학습: 람다·스트림(`docs/study/lambda_stream.md`), JPQL, 경계값 테스트.
-- (알려진 한계) 개설 시 `existsById`+`findById` 이중 조회 잔존(선택 정리), CI `setup-java@v4` deprecated → v5 상향 필요, 통합 테스트 DB는 아직 H2(Testcontainers MySQL 전환은 S6 시작 전 처리 예정)
+- (알려진 한계) 개설 시 `existsById`+`findById` 이중 조회 잔존(선택 정리), (해결됨) CI 액션 v5 상향(PR #5), 통합 테스트 DB는 Testcontainers MySQL로 전환(PR #6)
 
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)
 - [ ] `Order` + `OrderStatus`, `POST /api/v1/orders`(JWT 인증 사용자), 재고 차감 기본 흐름, 1인당 1개(요구사항 §2.3 초기 정책)
@@ -160,8 +160,8 @@
 ---
 
 ## ⚠️ Known Issues / Risk Items
-- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ (해결됨, 2026-10-27: 서버가 계산해 저장) `discountRate`는 기본가·할인가로 계산 가능한 파생값 ④ 중복 주문 요청 처리(멱등 키) 방식 미정 ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
-- **(결정, 2026-10-10) 통합 테스트 DB:** 현재 H2(인메모리). 락·격리 수준·제약 동작이 MySQL과 다르므로 **S5 시작 전에 Testcontainers(MySQL)로 전환**한다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
+- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ (해결됨, 2026-10-27: 서버가 계산해 저장) `discountRate`는 기본가·할인가로 계산 가능한 파생값 ④ (해결됨, 2026-11-01: S6은 진행 중 주문이 있으면 기존 주문을 200으로 반환, 동시 요청 보호는 S8) ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
+- **(해결됨, 2026-11-01, PR #6) 통합 테스트 DB:** H2에서 MySQL 8.0 Testcontainers로 전환(`MySqlTestContainerConfig`, `@ServiceConnection`, H2 의존성 제거). 로컬 테스트에는 Docker 실행이 필요하다. 락·격리 수준·제약 동작이 H2와 달라서 전환했다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
 - **(알려진 한계) 검증 실패 응답에 필드별 상세 없음:** `INVALID_INPUT`의 `message`가 고정 문구라 어느 필드가 왜 틀렸는지 응답으로 알 수 없다. 명세상 `code`/`message`만 정의되어 있어 현재는 명세대로 동작하며, 프론트 연동 시 필요하면 필드 오류 목록을 추가한다.
 - **(해결됨, 2026-10-15) 인증 실패 시 403:** `JwtAuthenticationEntryPoint`로 401 `UNAUTHORIZED` + `ApiResponse`로 통일. 권한 부족(403) 처리는 역할이 생기는 S4에서 `AccessDeniedHandler`로 추가한다.
 - **(작업 방식, 2026-10-14) Git 흐름:** 슬라이스당 기능 브랜치(`feature/s3-address` 등) → PR → CI 통과 확인 → squash 병합. CI 결과는 `gh run list --commit <SHA>`로 확인하고, 푸시 전 `git show :<파일>`로 스테이징 내용이 비어 있지 않은지 점검한다. 테스트 코드는 AI가 작성한다(2026-10-13).

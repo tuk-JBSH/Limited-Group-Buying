@@ -1,5 +1,6 @@
 package com.groupbuying.domain.groupbuying;
 
+import com.groupbuying.common.exception.OutOfStockException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -7,6 +8,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 엔티티의 순수 도메인 규칙(상태 계산, 잔여 수량, 초기값)을 DB 없이 검증한다.
 class GroupBuyingTest {
@@ -99,5 +101,115 @@ class GroupBuyingTest {
     void remainingQty_isLimitedMinusSold() {
         assertThat(groupBuying(100, 45).remainingQty()).isEqualTo(55);
         assertThat(groupBuying(100, 100).remainingQty()).isZero();
+    }
+
+    @Test
+    @DisplayName("reserveStock: 수량만큼 판매 수량이 늘고 잔여 수량이 줄어든다")
+    void reserveStock_increasesSold() {
+        GroupBuying groupBuying = groupBuying(100, 45);
+
+        groupBuying.reserveStock(3);
+
+        assertThat(groupBuying.getQtySold()).isEqualTo(48);
+        assertThat(groupBuying.remainingQty()).isEqualTo(52);
+    }
+
+    @Test
+    @DisplayName("reserveStock: 잔여 수량과 같은 수량은 가능하고 SOLD_OUT이 된다 (경계)")
+    void reserveStock_exactlyRemaining_succeedsAndSoldOut() {
+        GroupBuying groupBuying = groupBuying(100, 99);
+
+        groupBuying.reserveStock(1);
+
+        assertThat(groupBuying.getQtySold()).isEqualTo(100);
+        assertThat(groupBuying.checkValidGroupBuyingStatus(START.plusHours(1))).isEqualTo(GroupBuyingStatus.SOLD_OUT);
+    }
+
+    @Test
+    @DisplayName("reserveStock: 잔여 수량보다 1 많으면 OutOfStockException이고 판매 수량은 그대로다")
+    void reserveStock_overRemaining_throwsAndKeepsSold() {
+        GroupBuying groupBuying = groupBuying(100, 99);
+
+        assertThatThrownBy(() -> groupBuying.reserveStock(2)).isInstanceOf(OutOfStockException.class);
+        assertThat(groupBuying.getQtySold()).isEqualTo(99);
+    }
+
+    @Test
+    @DisplayName("reserveStock: 이미 품절이면 1개도 OutOfStockException")
+    void reserveStock_whenSoldOut_throws() {
+        GroupBuying groupBuying = groupBuying(100, 100);
+
+        assertThatThrownBy(() -> groupBuying.reserveStock(1)).isInstanceOf(OutOfStockException.class);
+        assertThat(groupBuying.getQtySold()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("reserveStock: 0 이하 수량은 IllegalArgumentException이고 판매 수량은 그대로다 (재고가 있어도, 없어도)")
+    void reserveStock_nonPositive_throwsIllegalArgument() {
+        GroupBuying hasStock = groupBuying(100, 10);
+        GroupBuying soldOut = groupBuying(100, 100);
+
+        for (int qty : new int[]{0, -1, -5}) {
+            assertThatThrownBy(() -> hasStock.reserveStock(qty)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> soldOut.reserveStock(qty)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(hasStock.getQtySold()).isEqualTo(10);
+        assertThat(soldOut.getQtySold()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("releaseStock: 수량만큼 판매 수량이 줄고, 품절이었다면 다시 ONGOING이 된다")
+    void releaseStock_decreasesSold_andRestoresFromSoldOut() {
+        GroupBuying groupBuying = groupBuying(100, 100);
+        LocalDateTime now = START.plusHours(1);
+        assertThat(groupBuying.checkValidGroupBuyingStatus(now)).isEqualTo(GroupBuyingStatus.SOLD_OUT);
+
+        groupBuying.releaseStock(1);
+
+        assertThat(groupBuying.getQtySold()).isEqualTo(99);
+        assertThat(groupBuying.checkValidGroupBuyingStatus(now)).isEqualTo(GroupBuyingStatus.ONGOING);
+    }
+
+    @Test
+    @DisplayName("releaseStock: 판매 수량 전체를 되돌릴 수 있다 (경계, 0이 된다)")
+    void releaseStock_allSold_goesToZero() {
+        GroupBuying groupBuying = groupBuying(100, 3);
+
+        groupBuying.releaseStock(3);
+
+        assertThat(groupBuying.getQtySold()).isZero();
+    }
+
+    @Test
+    @DisplayName("releaseStock: 판매 수량보다 많이 되돌리면 IllegalStateException이고 음수가 되지 않는다")
+    void releaseStock_overSold_throwsIllegalState() {
+        GroupBuying groupBuying = groupBuying(100, 3);
+
+        assertThatThrownBy(() -> groupBuying.releaseStock(4)).isInstanceOf(IllegalStateException.class);
+        assertThat(groupBuying.getQtySold()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("releaseStock: 0 이하 수량은 IllegalArgumentException (판매 수량이 0이어도)")
+    void releaseStock_nonPositive_throwsIllegalArgument() {
+        GroupBuying groupBuying = groupBuying(100, 3);
+        GroupBuying nothingSold = groupBuying(100, 0);
+
+        for (int qty : new int[]{0, -1}) {
+            assertThatThrownBy(() -> groupBuying.releaseStock(qty)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> nothingSold.releaseStock(qty)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(groupBuying.getQtySold()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("예약 후 같은 수량을 반환하면 원래 상태로 돌아온다")
+    void reserveThenRelease_restoresOriginal() {
+        GroupBuying groupBuying = groupBuying(100, 45);
+
+        groupBuying.reserveStock(5);
+        groupBuying.releaseStock(5);
+
+        assertThat(groupBuying.getQtySold()).isEqualTo(45);
     }
 }
