@@ -481,18 +481,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderCancelResponseEnvelope'
-        '400':
-          description: 취소 불가능한 상태 (이미 결제 완료되었거나 만료됨)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponseEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: 취소할 수 없는 상태 (ALREADY_PROCESSED_ORDER, 이미 결제 완료되었거나 취소된 주문)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
 
   # ==========================================
   # Payment Domain

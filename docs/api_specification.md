@@ -509,6 +509,9 @@
   "error": null
 }
 ```
+* **인증·규칙 (2026-11-03 확정):** JWT 필요. 본인 주문만 취소할 수 있다(타인 주문 `403 FORBIDDEN_ACCESS`, 없는 `oid` `404 RESOURCE_NOT_FOUND`). **`ORDER_CREATED`만 취소할 수 있으며 `PAYMENT_COMPLETED`·`CANCELLED` 주문은 `409 ALREADY_PROCESSED_ORDER`** (Rule-ORD-03 상태 불변성). 취소하면 상태를 `CANCELLED`로 바꾸고 `orders.cancelled_at`에 취소 시각을 저장하며, 같은 트랜잭션에서 공동구매의 `qty_sold`를 주문 수량만큼 되돌린다(재고 복구). 응답의 `cancelledAt`은 저장된 값이다.
+* **실패 응답:** `401 UNAUTHORIZED`, `403 FORBIDDEN_ACCESS`, `404 RESOURCE_NOT_FOUND`, `409 ALREADY_PROCESSED_ORDER`
+* **만료 자동 취소 (Rule-ORD-02, 2026-11-03 확정):** 서버가 일정 간격(가정값 1분)마다 `ORDER_CREATED`이면서 `expires_at`이 지난 주문을 찾아 위 취소와 같은 규칙으로 `CANCELLED` 처리하고 재고를 복구한다. 따라서 만료 후 취소까지 최대 한 간격만큼 지연될 수 있다. 사용자 취소와 만료 처리가 같은 주문을 동시에 건드리는 경우는 이번 단계에서는 상태 확인으로만 막고(이미 `CANCELLED`면 건너뜀), 락을 통한 정리는 S8에서 다룬다.
 
 ---
 
