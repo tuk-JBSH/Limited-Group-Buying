@@ -1,5 +1,6 @@
 package com.groupbuying.domain.order;
 
+import com.groupbuying.common.exception.AlreadyProcessedOrderException;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.user.User;
 import jakarta.persistence.*;
@@ -60,6 +61,10 @@ public class Order {
     @Column(nullable = false)
     private LocalDateTime expiresAt;
 
+    @Getter
+    @Column
+    private LocalDateTime cancelledAt;
+
     @Builder
     private Order(GroupBuying groupBuying, User user, String deliveryAddress,
                   int qty, int unitPrice, int totalAmount, LocalDateTime createdAt) {
@@ -72,5 +77,14 @@ public class Order {
         this.orderStatus = OrderStatus.ORDER_CREATED;
         this.createdAt = createdAt;
         this.expiresAt = createdAt.plusMinutes(EXPIRE_MAX);
+    }
+
+    public void cancelOrder(LocalDateTime now) {
+        if (orderStatus != OrderStatus.ORDER_CREATED) {
+            throw new AlreadyProcessedOrderException();
+        }
+
+        orderStatus = OrderStatus.CANCELLED;
+        cancelledAt = now;
     }
 }
