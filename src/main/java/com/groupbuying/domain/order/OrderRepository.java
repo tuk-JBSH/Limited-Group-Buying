@@ -32,4 +32,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             SELECT o FROM Order o JOIN FETCH o.groupBuying gb JOIN FETCH gb.product WHERE o.oid = :oid
             """)
     Optional<Order> findDetailById(@Param("oid") Long oid);
+
+    @Query("""
+            SELECT o FROM Order o JOIN FETCH o.groupBuying gb WHERE o.oid = :oid
+            """)
+    Optional<Order> findByOid(@Param("oid") Long oid);
 }

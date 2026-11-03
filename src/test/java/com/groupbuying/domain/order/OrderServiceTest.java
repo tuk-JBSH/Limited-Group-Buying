@@ -1,5 +1,6 @@
 package com.groupbuying.domain.order;
 
+import com.groupbuying.common.exception.AlreadyProcessedOrderException;
 import com.groupbuying.common.exception.ExceededMaxQuantityException;
 import com.groupbuying.common.exception.ForbiddenException;
 import com.groupbuying.common.exception.InvalidInputException;
@@ -11,6 +12,7 @@ import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.order.dto.OrderCreateRequest;
+import com.groupbuying.domain.order.dto.OrderCancelResponse;
 import com.groupbuying.domain.order.dto.OrderDetailResponse;
 import com.groupbuying.domain.order.dto.OrderListItemResponse;
 import com.groupbuying.domain.product.Product;
@@ -368,5 +370,65 @@ class OrderServiceTest {
         given(orderRepository.findDetailById(10L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // ---- cancelOrder ----
+
+    private Order orderOf(long ownerUid, int qtySold, OrderStatus status) {
+        User owner = User.builder().email("o@abc.com").password("hashed").name("주문자").build();
+        ReflectionTestUtils.setField(owner, "uid", ownerUid);
+        GroupBuying groupBuying = ongoing(100, qtySold);
+        Order order = Order.builder().groupBuying(groupBuying).user(owner).deliveryAddress("주소")
+                .qty(1).unitPrice(99000).totalAmount(99000).createdAt(LocalDateTime.now()).build();
+        ReflectionTestUtils.setField(order, "oid", 10L);
+        ReflectionTestUtils.setField(order, "orderStatus", status);
+        return order;
+    }
+
+    @Test
+    @DisplayName("cancelOrder: 본인 주문이면 CANCELLED가 되고 재고가 주문 수량만큼 복구된다")
+    void cancelOrder_owner_cancelsAndRestoresStock() {
+        Order order = orderOf(UID, 10, OrderStatus.ORDER_CREATED);
+        given(orderRepository.findByOid(10L)).willReturn(Optional.of(order));
+
+        OrderCancelResponse result = orderService.cancelOrder(UID, 10L);
+
+        assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(result.getCancelledAt()).isNotNull();
+        assertThat(order.getGroupBuying().getQtySold()).isEqualTo(9);
+    }
+
+    @Test
+    @DisplayName("cancelOrder: 이미 처리된 주문이면 AlreadyProcessedOrderException이고 재고는 복구되지 않는다 (순서 검증)")
+    void cancelOrder_alreadyProcessed_throwsAndStockUntouched() {
+        Order cancelled = orderOf(UID, 10, OrderStatus.CANCELLED);
+        Order paid = orderOf(UID, 10, OrderStatus.PAYMENT_COMPLETED);
+        given(orderRepository.findByOid(10L)).willReturn(Optional.of(cancelled), Optional.of(paid));
+
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(AlreadyProcessedOrderException.class);
+
+        assertThat(cancelled.getGroupBuying().getQtySold()).isEqualTo(10);
+        assertThat(paid.getGroupBuying().getQtySold()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("cancelOrder: 다른 사용자의 주문이면 ForbiddenException이고 상태·재고는 그대로다")
+    void cancelOrder_otherUser_throwsForbiddenAndUnchanged() {
+        Order order = orderOf(999L, 10, OrderStatus.ORDER_CREATED);
+        given(orderRepository.findByOid(10L)).willReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(ForbiddenException.class);
+
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+        assertThat(order.getGroupBuying().getQtySold()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("cancelOrder: 없는 주문이면 ResourceNotFoundException")
+    void cancelOrder_notFound_throws() {
+        given(orderRepository.findByOid(10L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(ResourceNotFoundException.class);
     }
 }
