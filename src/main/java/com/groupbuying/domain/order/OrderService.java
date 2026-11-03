@@ -6,6 +6,7 @@ import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.domain.groupbuying.GroupBuyingStatus;
 import com.groupbuying.domain.order.dto.OrderCreateRequest;
+import com.groupbuying.domain.order.dto.OrderDetailResponse;
 import com.groupbuying.domain.order.dto.OrderListItemResponse;
 import com.groupbuying.domain.order.dto.OrderResponse;
 import com.groupbuying.domain.user.User;
@@ -44,17 +45,17 @@ public class OrderService {
                 .orElseThrow(ResourceNotFoundException::new);
         Optional<Order> active = orderRepository.findActiveOrder(uid, gid, ACTIVE_STATUSES);
 
-        if(active.isPresent()){
+        if (active.isPresent()) {
             return OrderResult.existing(OrderResponse.from(active.get()));
         }
 
         GroupBuyingStatus status = groupBuying.checkValidGroupBuyingStatus(now);
-        if(status == GroupBuyingStatus.UPCOMING || status == GroupBuyingStatus.ENDED) {
+        if (status == GroupBuyingStatus.UPCOMING || status == GroupBuyingStatus.ENDED) {
             throw new InvalidPeriodException();
         }
         int qty = orderCreateRequest.getQty();
-        if(qty > MAX_PER_QUANTITY){
-            log.warn("Warning: 수량이 {MAX_PER_QUANTITY}을 초과할 수 없습니다.\nuid: {}, gid:{}, qty:{}", uid, gid, qty);
+        if (qty > MAX_PER_QUANTITY) {
+            log.warn("Warning: 수량이 {}을 초과할 수 없습니다.\nuid: {}, gid:{}, qty:{}", MAX_PER_QUANTITY, uid, gid, qty);
             throw new ExceededMaxQuantityException();
         }
         groupBuying.reserveStock(qty);
@@ -70,7 +71,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public PageResponse<OrderListItemResponse> getMyOrders(Long uid, int page, int size) {
-        if(!(page >= 0 && size >= 1 && size <= 100)) {
+        if (!(page >= 0 && size >= 1 && size <= 100)) {
             throw new InvalidInputException();
         }
 
@@ -80,5 +81,13 @@ public class OrderService {
         List<OrderListItemResponse> orderList = orderPages.getContent().stream().map(OrderListItemResponse::from).toList();
 
         return PageResponse.from(orderPages, orderList);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDetailResponse getOrder(Long uid, Long oid) {
+        Order order = orderRepository.findDetailById(oid).orElseThrow(ResourceNotFoundException::new);
+        if (!order.getUser().getUid().equals(uid)) {
+            throw new ForbiddenException();
+        } else return OrderDetailResponse.from(order);
     }
 }

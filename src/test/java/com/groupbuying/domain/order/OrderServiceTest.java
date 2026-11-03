@@ -1,6 +1,7 @@
 package com.groupbuying.domain.order;
 
 import com.groupbuying.common.exception.ExceededMaxQuantityException;
+import com.groupbuying.common.exception.ForbiddenException;
 import com.groupbuying.common.exception.InvalidInputException;
 import com.groupbuying.common.exception.InvalidPeriodException;
 import com.groupbuying.common.exception.OutOfStockException;
@@ -10,6 +11,7 @@ import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.order.dto.OrderCreateRequest;
+import com.groupbuying.domain.order.dto.OrderDetailResponse;
 import com.groupbuying.domain.order.dto.OrderListItemResponse;
 import com.groupbuying.domain.product.Product;
 import com.groupbuying.domain.product.ProductCategory;
@@ -331,5 +333,40 @@ class OrderServiceTest {
         assertThat(result.getTotalElements()).isEqualTo(5);
         assertThat(result.getTotalPages()).isEqualTo(3);
         assertThat(result.isLast()).isFalse();
+    }
+
+    // ---- getOrder ----
+
+    @Test
+    @DisplayName("getOrder: 본인 주문이면 상세 응답을 반환한다")
+    void getOrder_owner_returnsDetail() {
+        ReflectionTestUtils.setField(user, "uid", UID);
+        Order order = orderWithProduct("상품A", 10L);
+        ReflectionTestUtils.setField(order, "user", user);
+        given(orderRepository.findDetailById(10L)).willReturn(Optional.of(order));
+
+        OrderDetailResponse result = orderService.getOrder(UID, 10L);
+
+        assertThat(result.getOid()).isEqualTo(10L);
+        assertThat(result.getProduct().getName()).isEqualTo("상품A");
+    }
+
+    @Test
+    @DisplayName("getOrder: 다른 사용자의 주문이면 ForbiddenException")
+    void getOrder_otherUser_throwsForbidden() {
+        ReflectionTestUtils.setField(user, "uid", 999L);
+        Order order = orderWithProduct("상품A", 10L);
+        ReflectionTestUtils.setField(order, "user", user);
+        given(orderRepository.findDetailById(10L)).willReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("getOrder: 없는 주문이면 ResourceNotFoundException")
+    void getOrder_notFound_throws() {
+        given(orderRepository.findDetailById(10L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(ResourceNotFoundException.class);
     }
 }

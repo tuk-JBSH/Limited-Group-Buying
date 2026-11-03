@@ -3,6 +3,7 @@ package com.groupbuying.domain.order;
 import com.groupbuying.common.response.ApiResponse;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.order.dto.OrderCreateRequest;
+import com.groupbuying.domain.order.dto.OrderDetailResponse;
 import com.groupbuying.domain.order.dto.OrderListItemResponse;
 import com.groupbuying.domain.order.dto.OrderResponse;
 import jakarta.validation.Valid;
@@ -24,10 +25,9 @@ public class OrderController {
             @AuthenticationPrincipal Long uid,
             @Valid @RequestBody OrderCreateRequest req) {
         OrderResult res = orderService.createOrder(uid, req);
-        if(res.isCreated()){
+        if (res.isCreated()) {
             return new ResponseEntity<>(ApiResponse.ok(res.getOrderResponse()), HttpStatus.CREATED);
-        }
-        else
+        } else
             return new ResponseEntity<>(ApiResponse.ok(res.getOrderResponse()), HttpStatus.OK);
 
     }
@@ -37,10 +37,20 @@ public class OrderController {
             @AuthenticationPrincipal Long uid,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
-    ){
+    ) {
         PageResponse<OrderListItemResponse> responseList = orderService.getMyOrders(uid, page, size);
 
         return new ResponseEntity<>(ApiResponse.ok(responseList), HttpStatus.OK);
+    }
+
+    @GetMapping("/api/v1/orders/{oid}")
+    public ResponseEntity<ApiResponse<OrderDetailResponse>> getOrder(
+            @AuthenticationPrincipal Long uid,
+            @PathVariable Long oid
+    ) {
+        OrderDetailResponse res = orderService.getOrder(uid, oid);
+
+        return new ResponseEntity<>(ApiResponse.ok(res), HttpStatus.OK);
     }
 
 }

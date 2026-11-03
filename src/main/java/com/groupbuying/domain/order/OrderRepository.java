@@ -22,9 +22,14 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             SELECT COUNT(o) FROM Order o WHERE o.user.uid = :uid
             """,
             value = """
-            SELECT o FROM Order o JOIN FETCH o.groupBuying gb JOIN FETCH gb.product
-                        WHERE o.user.uid = :uid
-            """
+                    SELECT o FROM Order o JOIN FETCH o.groupBuying gb JOIN FETCH gb.product
+                                WHERE o.user.uid = :uid
+                    """
     )
     Page<Order> findMyOrders(@Param("uid") Long uid, Pageable pageable);
+
+    @Query("""
+            SELECT o FROM Order o JOIN FETCH o.groupBuying gb JOIN FETCH gb.product WHERE o.oid = :oid
+            """)
+    Optional<Order> findDetailById(@Param("oid") Long oid);
 }
