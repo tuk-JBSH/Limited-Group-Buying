@@ -101,4 +101,15 @@ public class OrderService {
 
         return OrderCancelResponse.from(order);
     }
+
+    @Transactional
+    public int cancelExpiredOrders(LocalDateTime now){
+        List<Order> expiredOrders = orderRepository.findExpiredOrders(OrderStatus.ORDER_CREATED, now);
+        for (Order order : expiredOrders) {
+            order.cancelOrder(now);
+            order.getGroupBuying().releaseStock(order.getQty());
+        }
+
+        return expiredOrders.size();
+    }
 }

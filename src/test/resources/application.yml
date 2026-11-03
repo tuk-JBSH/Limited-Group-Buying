@@ -22,3 +22,8 @@ jwt:
   secret: ${JWT_SECRET:dev_secret_key_minimum_32_bytes_long_for_hs256_algorithm}
   # 만료 시간은 초 단위로 3600초(1시간)를 설정합니다.
   expiration-time: 3600
+
+# 테스트에서는 배치가 저절로 돌지 않게 끈다(서비스 메서드를 시각을 고정해 직접 호출해 검증한다)
+order:
+  expiration:
+    enabled: false
