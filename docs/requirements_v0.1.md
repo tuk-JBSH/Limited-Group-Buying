@@ -219,11 +219,11 @@ erDiagram
         bigint payment_id PK "결제 고유 식별자"
         bigint oid FK "대상 주문 식별자"
         int amount "최종 결제 금액"
-        varchar PG "결제 대행사 식별자"
+        varchar pg_provider "결제 대행사 식별자 (TOSS_PAYMENTS/KAKAO_PAY)"
         varchar status "결제 상태 (PENDING/SUCCESS/FAILED)"
-        bigint txid "PG 결제 트랜잭션 식별자"
+        bigint txid "PG 결제 트랜잭션 식별자 (승인 전·실패 시 NULL)"
         datetime requested_at "결제 요청 일시"
-        datetime approved_at "결제 승인 일시"
+        datetime approved_at "결제 승인 일시 (승인 전·실패 시 NULL)"
     }
 
     USER ||--o{ ADDRESS : "has (소유)"

@@ -155,7 +155,10 @@
   - (알려진 한계) 만료 배치는 목록 전체를 한 트랜잭션으로 처리해 한 건이 실패하면 전체가 롤백되고 다음 주기에 재시도된다. 서버가 여러 대이거나 사용자 취소와 겹치면 같은 주문을 동시에 처리할 수 있어 재고가 이중 복구될 수 있다 → S8(락)에서 정리
 
 ### S7. Payment — 결제 승인
-- [ ] `Payment` + `PaymentStatus`, 결제 승인/조회 API, 주문 상태 연동
+- 결정 (2026-11-04, 브랜치 `feature/s7-payment`): 승인 응답은 새 결제 `201`, 이미 성공한 결제가 있으면 기존 결과 `200`(멱등) / 요청·응답 모두 `pgProvider`로 통일(허용값 `TOSS_PAYMENTS`, `KAKAO_PAY`), 컬럼 `pg_provider` / 확인 순서: 주문 404 → 본인 403 → 성공 결제 있으면 200 → 상태 `ORDER_CREATED` 아니면 409 → 만료(`now ≥ expiresAt`) 400 `ORDER_EXPIRED` → 금액 불일치 400 `PAYMENT_AMOUNT_MISMATCH` → `PENDING` 저장 후 PG 호출 / PG 실패·타임아웃이면 결제 `FAILED` 기록 + 주문 취소·재고 복구 후 502 `PG_SERVICE_UNAVAILABLE`(실패 기록·보상은 롤백되지 않게 커밋) / 결제 조회는 본인 것만(403/404), `FAILED` 결제도 조회 / PG는 `PaymentGateway` 인터페이스 + 가짜 구현 / Flyway `V3__create_payment.sql`, 주문당 결제 시도는 여러 건 가능(유니크 없음, 성공은 서비스에서 한 건만)
+  - [ ] S7-a: `V3` 마이그레이션, `Payment`·`PaymentStatus`·`PgProvider`, `Order.completePayment()` 도메인 메서드 + 테스트
+  - [ ] S7-b: `PaymentGateway` + 가짜 구현, `PaymentService.requestPayment`(확인 순서, 성공·실패 보상), 결제 승인 API + 테스트
+  - [ ] S7-c: 결제 조회 API(본인만) + 테스트
 
 ### S8. 동시성 트러블슈팅 (기존 Phase 3 STEP 1~3 계획 재사용)
 - [ ] 락 없이 100 스레드 동시 주문 테스트 → 오버셀 직접 관측
