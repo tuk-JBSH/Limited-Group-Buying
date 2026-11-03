@@ -1,11 +1,15 @@
 package com.groupbuying.domain.order;
 
+import com.groupbuying.common.exception.AlreadyProcessedOrderException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OrderTest {
 
@@ -49,5 +53,58 @@ class OrderTest {
         assertThat(order.getUnitPrice()).isEqualTo(99000);
         assertThat(order.getTotalAmount()).isEqualTo(99000);
         assertThat(order.getOid()).isNull();
+    }
+
+    @Test
+    @DisplayName("생성 직후에는 취소 시각이 없다")
+    void newOrder_hasNoCancelledAt() {
+        assertThat(newOrder(NOW).getCancelledAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("cancelOrder: ORDER_CREATED 주문은 CANCELLED가 되고 전달한 시각이 취소 시각으로 기록된다")
+    void cancelOrder_fromOrderCreated_cancels() {
+        Order order = newOrder(NOW);
+        LocalDateTime cancelAt = NOW.plusMinutes(2);
+
+        order.cancelOrder(cancelAt);
+
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getCancelledAt()).isEqualTo(cancelAt);
+    }
+
+    @Test
+    @DisplayName("cancelOrder: 취소해도 생성·만료 시각은 바뀌지 않는다")
+    void cancelOrder_keepsCreatedAndExpiresAt() {
+        Order order = newOrder(NOW);
+
+        order.cancelOrder(NOW.plusMinutes(1));
+
+        assertThat(order.getCreatedAt()).isEqualTo(NOW);
+        assertThat(order.getExpiresAt()).isEqualTo(NOW.plusMinutes(5));
+    }
+
+    @Test
+    @DisplayName("cancelOrder: 이미 CANCELLED면 AlreadyProcessedOrderException이고 최초 취소 시각이 유지된다")
+    void cancelOrder_alreadyCancelled_throwsAndKeepsFirstCancelledAt() {
+        Order order = newOrder(NOW);
+        order.cancelOrder(NOW.plusMinutes(1));
+
+        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(4))).isInstanceOf(AlreadyProcessedOrderException.class);
+
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getCancelledAt()).isEqualTo(NOW.plusMinutes(1));
+    }
+
+    @Test
+    @DisplayName("cancelOrder: PAYMENT_COMPLETED는 취소할 수 없고 상태와 취소 시각이 변하지 않는다 (상태 불변성)")
+    void cancelOrder_paymentCompleted_throwsAndUnchanged() {
+        Order order = newOrder(NOW);
+        ReflectionTestUtils.setField(order, "orderStatus", OrderStatus.PAYMENT_COMPLETED);
+
+        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(1))).isInstanceOf(AlreadyProcessedOrderException.class);
+
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
+        assertThat(order.getCancelledAt()).isNull();
     }
 }

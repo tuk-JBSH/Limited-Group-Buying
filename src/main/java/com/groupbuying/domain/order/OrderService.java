@@ -5,10 +5,7 @@ import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.domain.groupbuying.GroupBuyingStatus;
-import com.groupbuying.domain.order.dto.OrderCreateRequest;
-import com.groupbuying.domain.order.dto.OrderDetailResponse;
-import com.groupbuying.domain.order.dto.OrderListItemResponse;
-import com.groupbuying.domain.order.dto.OrderResponse;
+import com.groupbuying.domain.order.dto.*;
 import com.groupbuying.domain.user.User;
 import com.groupbuying.domain.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -89,5 +86,30 @@ public class OrderService {
         if (!order.getUser().getUid().equals(uid)) {
             throw new ForbiddenException();
         } else return OrderDetailResponse.from(order);
+    }
+
+    @Transactional
+    public OrderCancelResponse cancelOrder(Long uid, Long oid) {
+        Order order = orderRepository.findByOid(oid).orElseThrow(ResourceNotFoundException::new);
+        if (!order.getUser().getUid().equals(uid)) {
+            throw new ForbiddenException();
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        order.cancelOrder(now);
+        order.getGroupBuying().releaseStock(order.getQty());
+
+        return OrderCancelResponse.from(order);
+    }
+
+    @Transactional
+    public int cancelExpiredOrders(LocalDateTime now){
+        List<Order> expiredOrders = orderRepository.findExpiredOrders(OrderStatus.ORDER_CREATED, now);
+        for (Order order : expiredOrders) {
+            order.cancelOrder(now);
+            order.getGroupBuying().releaseStock(order.getQty());
+        }
+
+        return expiredOrders.size();
     }
 }

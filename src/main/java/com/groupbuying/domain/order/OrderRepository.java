@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,4 +33,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             SELECT o FROM Order o JOIN FETCH o.groupBuying gb JOIN FETCH gb.product WHERE o.oid = :oid
             """)
     Optional<Order> findDetailById(@Param("oid") Long oid);
+
+    @Query("""
+            SELECT o FROM Order o JOIN FETCH o.groupBuying gb WHERE o.oid = :oid
+            """)
+    Optional<Order> findByOid(@Param("oid") Long oid);
+
+    @Query("""
+            SELECT o FROM Order o JOIN FETCH o.groupBuying gb WHERE o.orderStatus = :orderStatus 
+                        and o.expiresAt <= :now
+            """)
+    List<Order> findExpiredOrders(@Param("orderStatus") OrderStatus orderStatus, @Param("now") LocalDateTime now);
 }

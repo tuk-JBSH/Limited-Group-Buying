@@ -148,7 +148,11 @@
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)
 - [x] (PR #7, 2026-11-02) `Order` + `OrderStatus`, `POST /api/v1/orders`, 재고 선차감(`reserveStock`/`releaseStock`), 1인당 1개, 진행 중 주문 반환(200)
 - [ ] 조회: 내 주문 목록 §4.2, 상세 §4.4(본인만). **§4.3 관리자 조회는 `ADMIN` 역할 도입 시 구현 예정**(현재 범위 아님, 2026-11-02 결정) / 목록 `createdAt` 내림차순·size 기본 20·최대 100 / 타인 주문 상세는 403 `FORBIDDEN_ACCESS`
-- [ ] 5분 만료(`expires_at`), 상태 불변성(`Rule-ORD-03`), 취소 API는 기본 흐름 통과 후 추가
+- [ ] S6-c 취소·만료 (브랜치 `feature/s6-order-cancel`, 결정 2026-11-03): `orders.cancelled_at` 컬럼 추가(Flyway `V2__add_orders_cancelled_at.sql`, NULL 허용) / 취소 API `POST /api/v1/orders/{oid}/cancel`: 본인 주문만, `ORDER_CREATED`만 가능, 그 외는 409 `ALREADY_PROCESSED_ORDER`, 취소 + 재고 복구(`releaseStock`)는 한 트랜잭션 / 만료는 `@Scheduled` 배치(가정값 1분 간격)가 `ORDER_CREATED`이고 `expires_at`이 지난 주문을 같은 규칙으로 취소 / 동시 취소·만료의 이중 복구는 상태 확인으로만 막고 락은 S8
+  - [x] S6-c-1: `V2__add_orders_cancelled_at.sql`, `Order.cancelOrder(now)` 도메인 메서드 + 테스트
+  - [x] S6-c-2: 취소 API(서비스·컨트롤러) + 테스트
+  - [x] S6-c-3: 만료 배치(`OrderExpirationScheduler` `@Scheduled(fixedDelay)` + `OrderService.cancelExpiredOrders(now)`), 설정 `order.expiration.enabled`/`interval-ms`(테스트는 끔) + 테스트
+  - (알려진 한계) 만료 배치는 목록 전체를 한 트랜잭션으로 처리해 한 건이 실패하면 전체가 롤백되고 다음 주기에 재시도된다. 서버가 여러 대이거나 사용자 취소와 겹치면 같은 주문을 동시에 처리할 수 있어 재고가 이중 복구될 수 있다 → S8(락)에서 정리
 
 ### S7. Payment — 결제 승인
 - [ ] `Payment` + `PaymentStatus`, 결제 승인/조회 API, 주문 상태 연동

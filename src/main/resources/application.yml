@@ -1,6 +1,7 @@
 spring:
   application:
     name: limited-group-buying
+
   # 프로젝트 루트의 .env(KEY=VALUE 줄)를 프로퍼티로 읽는다. 파일이 없으면 무시하고 OS 환경변수만 쓴다.
   config:
     import: optional:file:.env[.properties]
@@ -35,6 +36,12 @@ logging:
     org.hibernate.SQL: DEBUG
     org.hibernate.orm.jdbc.bind: TRACE
     com.groupbuying: DEBUG
+
+# 만료된 주문(ORDER_CREATED, expires_at 경과)을 주기적으로 취소하고 재고를 복구하는 배치
+order:
+  expiration:
+    enabled: true
+    interval-ms: 60000   # 이전 실행이 끝난 뒤 다음 실행까지의 간격(밀리초)
 
 jwt:
   # 환경변수 JWT_SECRET이 없으면 사용할 32바이트(256비트) 이상의 개발용 기본키를 설정합니다.

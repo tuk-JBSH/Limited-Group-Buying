@@ -212,6 +212,7 @@ erDiagram
         varchar order_status "주문 상태 (ORDER_CREATED/PAYMENT_COMPLETED/CANCELLED)"
         datetime created_at "주문 생성 시각"
         datetime expires_at "결제 유효 만료 시각 (created_at + 5분)"
+        datetime cancelled_at "취소 시각 (취소·만료 시 기록, 그 외 NULL)"
     }
 
     PAYMENT {

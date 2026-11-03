@@ -2,18 +2,13 @@ package com.groupbuying.domain.order;
 
 import com.groupbuying.common.response.ApiResponse;
 import com.groupbuying.common.response.PageResponse;
-import com.groupbuying.domain.order.dto.OrderCreateRequest;
-import com.groupbuying.domain.order.dto.OrderDetailResponse;
-import com.groupbuying.domain.order.dto.OrderListItemResponse;
-import com.groupbuying.domain.order.dto.OrderResponse;
+import com.groupbuying.domain.order.dto.*;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -49,6 +44,16 @@ public class OrderController {
             @PathVariable Long oid
     ) {
         OrderDetailResponse res = orderService.getOrder(uid, oid);
+
+        return new ResponseEntity<>(ApiResponse.ok(res), HttpStatus.OK);
+    }
+
+    @PostMapping("/api/v1/orders/{oid}/cancel")
+    public ResponseEntity<ApiResponse<OrderCancelResponse>> cancelOrder(
+            @AuthenticationPrincipal Long uid,
+            @PathVariable Long oid
+    ){
+        OrderCancelResponse res = orderService.cancelOrder(uid, oid);
 
         return new ResponseEntity<>(ApiResponse.ok(res), HttpStatus.OK);
     }
