@@ -25,28 +25,37 @@ public class Order {
     @JoinColumn(nullable = false, name = "gid")
     @Getter
     private GroupBuying groupBuying;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(nullable = false, name = "uid")
+    @Getter
     private User user;
+
     @Getter
     @Column(nullable = false, length = 255)
     private String deliveryAddress;
+
     @Getter
     @Column(nullable = false)
     private int qty;
+
     @Getter
     @Column(nullable = false)
     private int unitPrice;
+
     @Getter
     @Column(nullable = false)
     private int totalAmount;
+
     @Getter
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private OrderStatus orderStatus;
+
     @Getter
     @Column(nullable = false)
     private LocalDateTime createdAt;
+
     @Getter
     @Column(nullable = false)
     private LocalDateTime expiresAt;

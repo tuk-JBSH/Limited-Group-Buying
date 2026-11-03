@@ -146,7 +146,8 @@
 - (알려진 한계) 개설 시 `existsById`+`findById` 이중 조회 잔존(선택 정리), (해결됨) CI 액션 v5 상향(PR #5), 통합 테스트 DB는 Testcontainers MySQL로 전환(PR #6)
 
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)
-- [ ] `Order` + `OrderStatus`, `POST /api/v1/orders`(JWT 인증 사용자), 재고 차감 기본 흐름, 1인당 1개(요구사항 §2.3 초기 정책)
+- [x] (PR #7, 2026-11-02) `Order` + `OrderStatus`, `POST /api/v1/orders`, 재고 선차감(`reserveStock`/`releaseStock`), 1인당 1개, 진행 중 주문 반환(200)
+- [ ] 조회: 내 주문 목록 §4.2, 상세 §4.4(본인만). **§4.3 관리자 조회는 `ADMIN` 역할 도입 시 구현 예정**(현재 범위 아님, 2026-11-02 결정) / 목록 `createdAt` 내림차순·size 기본 20·최대 100 / 타인 주문 상세는 403 `FORBIDDEN_ACCESS`
 - [ ] 5분 만료(`expires_at`), 상태 불변성(`Rule-ORD-03`), 취소 API는 기본 흐름 통과 후 추가
 
 ### S7. Payment — 결제 승인
@@ -156,6 +157,7 @@
 - [ ] 락 없이 100 스레드 동시 주문 테스트 → 오버셀 직접 관측
 - [ ] `@Lock(PESSIMISTIC_WRITE)` 도입 후 재검증, k6 1,000~2,000건 부하, HikariCP 병목 관측
 - [ ] 원자적 쿼리 / Redis 분산락 비교 후 리포트 작성 (`docs/troubleshooting/level_1.md`)
+- [ ] (2026-11-02 기록) 목록 API 성능 측정 후 페이징 방식 결정: 대량 데이터(수십만~수백만 건)로 offset 페이징(깊은 페이지 `OFFSET`, `COUNT(*)` 비용, 실행 계획)을 k6로 측정 → 근거가 있으면 커서 방식(`(created_at, oid)` 기준)으로 전환하고 전/후 비교. 커서 전환은 응답의 `pageNumber`/`totalElements`가 사라져 API 명세·openapi·공동구매 목록(S5)까지 바뀌므로 S7 이후 별도 작업으로 한다. 필요한 인덱스는 Flyway `V2__...sql`로 추가. QueryDSL은 커서·동적 필터 조합이 필요해질 때 Boot 4(Hibernate 7) 호환성을 먼저 확인하고 도입 여부 결정(현재는 JPQL `@Query`로 충분)
 
 ---
 

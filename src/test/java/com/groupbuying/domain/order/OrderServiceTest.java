@@ -1,13 +1,20 @@
 package com.groupbuying.domain.order;
 
 import com.groupbuying.common.exception.ExceededMaxQuantityException;
+import com.groupbuying.common.exception.ForbiddenException;
+import com.groupbuying.common.exception.InvalidInputException;
 import com.groupbuying.common.exception.InvalidPeriodException;
 import com.groupbuying.common.exception.OutOfStockException;
 import com.groupbuying.common.exception.ResourceNotFoundException;
 import com.groupbuying.common.exception.UnauthorizedException;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
+import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.order.dto.OrderCreateRequest;
+import com.groupbuying.domain.order.dto.OrderDetailResponse;
+import com.groupbuying.domain.order.dto.OrderListItemResponse;
+import com.groupbuying.domain.product.Product;
+import com.groupbuying.domain.product.ProductCategory;
 import com.groupbuying.domain.user.User;
 import com.groupbuying.domain.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +25,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -260,5 +272,101 @@ class OrderServiceTest {
         ArgumentCaptor<List<OrderStatus>> captor = ArgumentCaptor.forClass(List.class);
         verify(orderRepository).findActiveOrder(eq(UID), eq(GID), captor.capture());
         assertThat(captor.getValue()).containsExactlyInAnyOrder(OrderStatus.ORDER_CREATED, OrderStatus.PAYMENT_COMPLETED);
+    }
+
+    // ---- getMyOrders ----
+
+    private Order orderWithProduct(String productName, long oid) {
+        Product product = Product.builder().name(productName).category(ProductCategory.ALBUM)
+                .basePrice(150000).description("설명").build();
+        GroupBuying groupBuying = ongoing(100, 0);
+        ReflectionTestUtils.setField(groupBuying, "product", product);
+        Order order = Order.builder().groupBuying(groupBuying).user(user).deliveryAddress("주소")
+                .qty(1).unitPrice(99000).totalAmount(99000).createdAt(LocalDateTime.now()).build();
+        ReflectionTestUtils.setField(order, "oid", oid);
+        return order;
+    }
+
+    @Test
+    @DisplayName("getMyOrders: 허용 범위를 벗어난 page·size는 InvalidInputException이고 조회하지 않는다")
+    void getMyOrders_outOfRange_throws() {
+        assertThatThrownBy(() -> orderService.getMyOrders(UID, -1, 20)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> orderService.getMyOrders(UID, 0, 0)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> orderService.getMyOrders(UID, 0, 101)).isInstanceOf(InvalidInputException.class);
+        verify(orderRepository, never()).findMyOrders(any(), any());
+    }
+
+    @Test
+    @DisplayName("getMyOrders: 경계값(page 0, size 1·100)은 허용되고 createdAt 내림차순 Pageable로 조회한다")
+    void getMyOrders_boundaries_queryWithDescendingCreatedAt() {
+        given(orderRepository.findMyOrders(eq(UID), any(Pageable.class))).willReturn(Page.empty());
+
+        orderService.getMyOrders(UID, 0, 1);
+        orderService.getMyOrders(UID, 3, 100);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(orderRepository, org.mockito.Mockito.times(2)).findMyOrders(eq(UID), captor.capture());
+        Pageable first = captor.getAllValues().get(0);
+        Pageable second = captor.getAllValues().get(1);
+        assertThat(first.getPageNumber()).isZero();
+        assertThat(first.getPageSize()).isEqualTo(1);
+        assertThat(second.getPageNumber()).isEqualTo(3);
+        assertThat(second.getPageSize()).isEqualTo(100);
+        assertThat(second.getSort().getOrderFor("createdAt")).isNotNull();
+        assertThat(second.getSort().getOrderFor("createdAt").getDirection()).isEqualTo(Sort.Direction.DESC);
+    }
+
+    @Test
+    @DisplayName("getMyOrders: 주문을 응답 DTO로 바꾸고 페이지 정보를 그대로 전달한다")
+    void getMyOrders_mapsContentAndPageInfo() {
+        Order a = orderWithProduct("상품A", 1L);
+        Order b = orderWithProduct("상품B", 2L);
+        Page<Order> page = new PageImpl<>(List.of(a, b), PageRequest.of(1, 2), 5);
+        given(orderRepository.findMyOrders(eq(UID), any(Pageable.class))).willReturn(page);
+
+        PageResponse<OrderListItemResponse> result = orderService.getMyOrders(UID, 1, 2);
+
+        assertThat(result.getContent()).extracting(OrderListItemResponse::getProductName).containsExactly("상품A", "상품B");
+        assertThat(result.getContent()).extracting(OrderListItemResponse::getOid).containsExactly(1L, 2L);
+        assertThat(result.getPageNumber()).isEqualTo(1);
+        assertThat(result.getPageSize()).isEqualTo(2);
+        assertThat(result.getTotalElements()).isEqualTo(5);
+        assertThat(result.getTotalPages()).isEqualTo(3);
+        assertThat(result.isLast()).isFalse();
+    }
+
+    // ---- getOrder ----
+
+    @Test
+    @DisplayName("getOrder: 본인 주문이면 상세 응답을 반환한다")
+    void getOrder_owner_returnsDetail() {
+        ReflectionTestUtils.setField(user, "uid", UID);
+        Order order = orderWithProduct("상품A", 10L);
+        ReflectionTestUtils.setField(order, "user", user);
+        given(orderRepository.findDetailById(10L)).willReturn(Optional.of(order));
+
+        OrderDetailResponse result = orderService.getOrder(UID, 10L);
+
+        assertThat(result.getOid()).isEqualTo(10L);
+        assertThat(result.getProduct().getName()).isEqualTo("상품A");
+    }
+
+    @Test
+    @DisplayName("getOrder: 다른 사용자의 주문이면 ForbiddenException")
+    void getOrder_otherUser_throwsForbidden() {
+        ReflectionTestUtils.setField(user, "uid", 999L);
+        Order order = orderWithProduct("상품A", 10L);
+        ReflectionTestUtils.setField(order, "user", user);
+        given(orderRepository.findDetailById(10L)).willReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("getOrder: 없는 주문이면 ResourceNotFoundException")
+    void getOrder_notFound_throws() {
+        given(orderRepository.findDetailById(10L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(ResourceNotFoundException.class);
     }
 }
