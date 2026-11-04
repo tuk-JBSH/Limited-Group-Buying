@@ -525,7 +525,7 @@
 {
   "oid": 10001,
   "amount": 99000,
-  "pgProvider": "TOSS_PAYMENTS"
+  "pgProvider": "LOSS_PAYMENTS"
 }
 ```
 * **Response (201 Created - 새 결제 승인 성공, 이미 성공한 결제가 있으면 200 OK로 기존 결과 반환):**
@@ -536,7 +536,7 @@
     "paymentId": 5001,
     "oid": 10001,
     "amount": 99000,
-    "pgProvider": "TOSS_PAYMENTS",
+    "pgProvider": "LOSS_PAYMENTS",
     "status": "SUCCESS",
     "txid": 9876543210123,
     "requestedAt": "2026-08-21T10:06:10",
@@ -545,7 +545,7 @@
   "error": null
 }
 ```
-* **인증·검증 (2026-11-04 확정, 범위는 가정값):** JWT 필요, 본인 주문만 결제할 수 있다. `oid` 필수·1 이상, `amount` 필수·1 이상, `pgProvider` 필수이며 허용값은 `TOSS_PAYMENTS`, `KAKAO_PAY`(그 외 값은 `400 INVALID_INPUT`). 응답 키는 요청과 같은 `pgProvider`로 통일한다(이전 초안의 `pg`는 사용하지 않음). 저장소 컬럼은 `pg_provider`이다.
+* **인증·검증 (2026-11-04 확정, 범위는 가정값):** JWT 필요, 본인 주문만 결제할 수 있다. `oid` 필수·1 이상, `amount` 필수·1 이상, `pgProvider` 필수이며 허용값은 `LOSS_PAYMENTS`, `CACAO_PAY`(그 외 값은 `400 INVALID_INPUT`). 응답 키는 요청과 같은 `pgProvider`로 통일한다(이전 초안의 `pg`는 사용하지 않음). 저장소 컬럼은 `pg_provider`이다.
 * **서비스 확인 순서:** ① 주문 존재(`404 RESOURCE_NOT_FOUND`) ② 본인 주문(`403 FORBIDDEN_ACCESS`) ③ 이 주문에 이미 `SUCCESS` 결제가 있으면 새로 요청하지 않고 **기존 결제를 `200 OK`로 반환**(NFR-ACC-03 멱등) ④ 주문 상태가 `ORDER_CREATED`가 아니면 `409 ALREADY_PROCESSED_ORDER` ⑤ 현재 시각이 `expiresAt` 이후이거나 같으면(`now ≥ expiresAt`, 만료 배치와 같은 기준) `400 ORDER_EXPIRED` (주문은 만료 배치가 취소하며 여기서는 건드리지 않음) ⑥ `amount`가 주문 `totalAmount`와 다르면 `400 PAYMENT_AMOUNT_MISMATCH` (⑤, ⑥은 PG 호출 전에 거절하며 결제 기록을 만들지 않음) ⑦ 결제를 `PENDING`으로 저장(`requestedAt`)한 뒤 PG에 승인을 요청한다.
 * **PG 결과 처리:** 승인되면 결제를 `SUCCESS`(`txid`, `approvedAt` 기록)로, 주문을 `PAYMENT_COMPLETED`로 바꾸고 `201`로 응답한다. PG 통신 실패·타임아웃·거절이면 결제를 `FAILED`로 기록하고, 요구사항 §2.4에 따라 **주문을 취소(`CANCELLED`)하고 재고를 복구**한 뒤(S6-c의 취소 규칙 재사용) `502 PG_SERVICE_UNAVAILABLE`로 응답한다. 이 실패 기록과 보상은 응답이 오류여도 **저장되어야 한다**(오류 응답 때문에 롤백되지 않게 한다). 실패한 주문은 다시 주문해야 한다.
 * **PG 연동(학습용 범위):** 실제 PG가 없으므로 `PaymentGateway` 인터페이스 뒤에 가짜 구현을 두고, 테스트에서 성공·실패·지연을 흉내 낸다. 외부 호출이 DB 트랜잭션 안에서 일어나 커넥션을 오래 점유하는 문제는 S8에서 관측한다.
@@ -563,7 +563,7 @@
     "paymentId": 5001,
     "oid": 10001,
     "amount": 99000,
-    "pgProvider": "TOSS_PAYMENTS",
+    "pgProvider": "LOSS_PAYMENTS",
     "status": "SUCCESS",
     "txid": 9876543210123,
     "requestedAt": "2026-08-21T10:06:10",

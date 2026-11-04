@@ -1343,8 +1343,8 @@ components:
           example: 99000
         pgProvider:
           type: string
-          enum: [TOSS_PAYMENTS, KAKAO_PAY]
-          example: "TOSS_PAYMENTS"
+          enum: [LOSS_PAYMENTS, CACAO_PAY]
+          example: "LOSS_PAYMENTS"
 
     PaymentResponse:
       type: object
@@ -1362,8 +1362,8 @@ components:
           example: 99000
         pgProvider:
           type: string
-          enum: [TOSS_PAYMENTS, KAKAO_PAY]
-          example: "TOSS_PAYMENTS"
+          enum: [LOSS_PAYMENTS, CACAO_PAY]
+          example: "LOSS_PAYMENTS"
         status:
           type: string
           enum: [PENDING, SUCCESS, FAILED]
