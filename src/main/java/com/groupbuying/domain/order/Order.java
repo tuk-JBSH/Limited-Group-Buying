@@ -87,4 +87,12 @@ public class Order {
         orderStatus = OrderStatus.CANCELLED;
         cancelledAt = now;
     }
+
+    public void completePayment(){
+        if(orderStatus != OrderStatus.ORDER_CREATED){
+            throw new AlreadyProcessedOrderException();
+        }
+        orderStatus =  OrderStatus.PAYMENT_COMPLETED;
+
+    }
 }

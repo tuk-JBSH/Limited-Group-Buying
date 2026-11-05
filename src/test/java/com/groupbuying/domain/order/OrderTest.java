@@ -107,4 +107,47 @@ class OrderTest {
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
         assertThat(order.getCancelledAt()).isNull();
     }
+
+    @Test
+    @DisplayName("completePayment: ORDER_CREATED 주문은 PAYMENT_COMPLETED가 되고 취소 시각은 없다")
+    void completePayment_fromOrderCreated_completes() {
+        Order order = newOrder(NOW);
+
+        order.completePayment();
+
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
+        assertThat(order.getCancelledAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("completePayment: 이미 CANCELLED면 AlreadyProcessedOrderException이고 취소 상태가 유지된다")
+    void completePayment_whenCancelled_throws() {
+        Order order = newOrder(NOW);
+        order.cancelOrder(NOW.plusMinutes(1));
+
+        assertThatThrownBy(order::completePayment).isInstanceOf(AlreadyProcessedOrderException.class);
+
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("completePayment: 이미 PAYMENT_COMPLETED면 AlreadyProcessedOrderException (중복 확정 방지)")
+    void completePayment_twice_throws() {
+        Order order = newOrder(NOW);
+        order.completePayment();
+
+        assertThatThrownBy(order::completePayment).isInstanceOf(AlreadyProcessedOrderException.class);
+    }
+
+    @Test
+    @DisplayName("상태 불변성(Rule-ORD-03): 결제 완료된 주문은 취소로 되돌릴 수 없다")
+    void cancelOrder_afterPaymentCompleted_throwsAndStaysCompleted() {
+        Order order = newOrder(NOW);
+        order.completePayment();
+
+        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(1))).isInstanceOf(AlreadyProcessedOrderException.class);
+
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
+        assertThat(order.getCancelledAt()).isNull();
+    }
 }

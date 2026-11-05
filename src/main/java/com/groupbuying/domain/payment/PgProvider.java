@@ -1,7 +1,6 @@
 package com.groupbuying.domain.payment;
 
-public enum PaymentStatus {
-    PENDING,
-    SUCCESS,
-    FAILED
+public enum PgProvider {
+    LOSS_PAYMENTS,
+    CACAO_PAY
 }
