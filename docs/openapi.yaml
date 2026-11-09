@@ -514,27 +514,37 @@ paths:
               $ref: '#/components/schemas/PaymentRequest'
       responses:
         '200':
+          description: 이미 성공한 결제가 있어 새로 요청하지 않고 기존 결제를 반환 (멱등)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponseEnvelope'
+        '201':
           description: 결제 승인 성공 및 주문 확정
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentResponseEnvelope'
         '400':
-          description: 결제 금액 불일치 또는 유효시간(5분) 초과
+          description: 입력 오류(INVALID_INPUT), 결제 금액 불일치(PAYMENT_AMOUNT_MISMATCH), 유효시간 초과(ORDER_EXPIRED)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponseEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
-          description: 이미 처리 완료된 주문
+          description: 이미 처리 완료되었거나 취소된 주문 (ALREADY_PROCESSED_ORDER)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponseEnvelope'
         '502':
-          description: PG사 서비스 응답 지연/실패
+          description: PG사 서비스 응답 지연/실패 (PG_SERVICE_UNAVAILABLE, 결제는 FAILED로 기록되고 주문은 취소·재고 복구됨)
           content:
             application/json:
               schema:
@@ -1333,7 +1343,8 @@ components:
           example: 99000
         pgProvider:
           type: string
-          example: "TOSS_PAYMENTS"
+          enum: [LOSS_PAYMENTS, CACAO_PAY]
+          example: "LOSS_PAYMENTS"
 
     PaymentResponse:
       type: object
@@ -1349,9 +1360,10 @@ components:
         amount:
           type: integer
           example: 99000
-        pg:
+        pgProvider:
           type: string
-          example: "TOSS_PAYMENTS"
+          enum: [LOSS_PAYMENTS, CACAO_PAY]
+          example: "LOSS_PAYMENTS"
         status:
           type: string
           enum: [PENDING, SUCCESS, FAILED]
