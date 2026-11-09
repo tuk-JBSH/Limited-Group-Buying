@@ -1,6 +1,6 @@
 package com.groupbuying.domain.user;
 
-import com.groupbuying.common.exception.DuplicateEmailException;
+import com.groupbuying.common.exception.BusinessException;
 import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.user.dto.SignupRequest;
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +37,7 @@ class UserServiceTest {
         given(userRepository.existsByEmail("example@example.com")).willReturn(true);
         // when: signup 호출
         assertThatThrownBy(()->userService.signup(signupRequest))
-                .isInstanceOf(DuplicateEmailException.class) // then: 예외 호출
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.DUPLICATE_EMAIL) // then: 예외 호출
                 .hasMessage(ErrorCode.DUPLICATE_EMAIL.getMessage());
 
         verify(userRepository, never()).save(any());

@@ -1,7 +1,7 @@
 package com.groupbuying.domain.product;
 
-import com.groupbuying.common.exception.ForbiddenException;
-import com.groupbuying.common.exception.UnauthorizedException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.product.dto.ProductCreateRequest;
 import com.groupbuying.domain.product.dto.ProductResponse;
 import com.groupbuying.domain.seller.Seller;
@@ -91,24 +91,24 @@ class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("판매자 정보가 없는 사용자는 ForbiddenException이고 아무것도 저장하지 않는다")
+    @DisplayName("판매자 정보가 없는 사용자는 FORBIDDEN_ACCESS이고 아무것도 저장하지 않는다")
     void createProduct_notSeller_throwsForbidden() {
         given(userRepository.findById(1L)).willReturn(Optional.of(User.builder().email("a@abc.com").password("h").name("n").build()));
         given(sellerRepository.findByUserUid(1L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> productService.createProduct(1L, request("설명")))
-                .isInstanceOf(ForbiddenException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
         verify(productRepository, never()).save(any());
         verify(productSellerRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("존재하지 않는 사용자의 uid면 UnauthorizedException")
+    @DisplayName("존재하지 않는 사용자의 uid면 UNAUTHORIZED")
     void createProduct_unknownUser_throwsUnauthorized() {
         given(userRepository.findById(9L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> productService.createProduct(9L, request("설명")))
-                .isInstanceOf(UnauthorizedException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.UNAUTHORIZED);
         verify(productRepository, never()).save(any());
     }
 }

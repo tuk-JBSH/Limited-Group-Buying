@@ -1,9 +1,7 @@
 package com.groupbuying.domain.groupbuying;
 
-import com.groupbuying.common.exception.DuplicateRoundException;
-import com.groupbuying.common.exception.ForbiddenException;
-import com.groupbuying.common.exception.InvalidInputException;
-import com.groupbuying.common.exception.ResourceNotFoundException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingCreateRequest;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingDetailResponse;
@@ -23,7 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.List;
 
 /*
@@ -52,15 +49,15 @@ public class GroupBuyingService {
 
     @Transactional
     public GroupBuyingResponse createGroupBuying(Long uid, GroupBuyingCreateRequest groupBuyingCreateRequest) {
-        Seller seller = sellerRepository.findByUserUid(uid).orElseThrow(ForbiddenException::new);
+        Seller seller = sellerRepository.findByUserUid(uid).orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN_ACCESS));
         Long pid = groupBuyingCreateRequest.getPid();
         Long sid = seller.getSid();
         if(!productRepository.existsById(pid)){
-            throw new ResourceNotFoundException();
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         }
-        Product product = productRepository.findById(pid).orElseThrow(ResourceNotFoundException::new);
+        Product product = productRepository.findById(pid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if(!productSellerRepository.existsBySellerSidAndProductPid(sid, pid)) {
-            throw new ForbiddenException();
+            throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         }
 
         LocalDateTime startAt = groupBuyingCreateRequest.getStartAt();
@@ -68,18 +65,18 @@ public class GroupBuyingService {
 
         boolean isStartBeforeEndAt = startAt.isBefore(endAt);
         if(!isStartBeforeEndAt){
-            throw new InvalidInputException();
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
         int basePrice = product.getBasePrice();
         int priceGroupbuying = groupBuyingCreateRequest.getPriceGroupbuying();
 
         if(priceGroupbuying > basePrice) {
-            throw new InvalidInputException();
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         int round = groupBuyingCreateRequest.getRound();
         if(groupBuyingRepository.existsBySellerSidAndProductPidAndRound(sid, pid, round)){
-            throw new DuplicateRoundException();
+            throw new BusinessException(ErrorCode.DUPLICATE_ROUND);
         }
 
         // 명세는 백분율 표기, 위는 소수점 계산. 첫째짜리 반올림
@@ -101,7 +98,7 @@ public class GroupBuyingService {
 
     @Transactional(readOnly = true)
     public GroupBuyingDetailResponse getGroupBuying(Long gid) {
-        GroupBuying groupBuying = groupBuyingRepository.findById(gid).orElseThrow(ResourceNotFoundException::new);
+        GroupBuying groupBuying = groupBuyingRepository.findById(gid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
         return GroupBuyingDetailResponse.from(groupBuying, LocalDateTime.now());
     }
@@ -109,7 +106,7 @@ public class GroupBuyingService {
     @Transactional(readOnly = true)
     public PageResponse<GroupBuyingListItemResponse> getGroupBuyings(GroupBuyingStatus status, int page, int size) {
         if(!(page >= 0 && size >= 1 && size <= 100)) {
-            throw new InvalidInputException();
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         Pageable pageable = PageRequest.of(page, size, Sort.by("startAt").descending());
         LocalDateTime now = LocalDateTime.now();

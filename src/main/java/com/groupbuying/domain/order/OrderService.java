@@ -1,6 +1,7 @@
 package com.groupbuying.domain.order;
 
-import com.groupbuying.common.exception.*;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
@@ -36,10 +37,10 @@ public class OrderService {
     @Transactional
     public OrderResult createOrder(Long uid, OrderCreateRequest orderCreateRequest) {
         LocalDateTime now = LocalDateTime.now();
-        User user = userRepository.findById(uid).orElseThrow(UnauthorizedException::new);
+        User user = userRepository.findById(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         Long gid = orderCreateRequest.getGid();
         GroupBuying groupBuying = groupBuyingRepository.findById(gid)
-                .orElseThrow(ResourceNotFoundException::new);
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Optional<Order> active = orderRepository.findActiveOrder(uid, gid, ACTIVE_STATUSES);
 
         if (active.isPresent()) {
@@ -48,12 +49,12 @@ public class OrderService {
 
         GroupBuyingStatus status = groupBuying.checkValidGroupBuyingStatus(now);
         if (status == GroupBuyingStatus.UPCOMING || status == GroupBuyingStatus.ENDED) {
-            throw new InvalidPeriodException();
+            throw new BusinessException(ErrorCode.INVALID_PERIOD);
         }
         int qty = orderCreateRequest.getQty();
         if (qty > MAX_PER_QUANTITY) {
             log.warn("Warning: 수량이 {}을 초과할 수 없습니다.\nuid: {}, gid:{}, qty:{}", MAX_PER_QUANTITY, uid, gid, qty);
-            throw new ExceededMaxQuantityException();
+            throw new BusinessException(ErrorCode.EXCEEDED_MAX_QUANTITY);
         }
         groupBuying.reserveStock(qty);
         Order order = Order.builder().groupBuying(groupBuying).user(user)
@@ -69,7 +70,7 @@ public class OrderService {
     @Transactional(readOnly = true)
     public PageResponse<OrderListItemResponse> getMyOrders(Long uid, int page, int size) {
         if (!(page >= 0 && size >= 1 && size <= 100)) {
-            throw new InvalidInputException();
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
         Pageable pageable = PageRequest.of(page, size, Sort.Direction.DESC, "createdAt");
@@ -82,17 +83,17 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderDetailResponse getOrder(Long uid, Long oid) {
-        Order order = orderRepository.findDetailById(oid).orElseThrow(ResourceNotFoundException::new);
+        Order order = orderRepository.findDetailById(oid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (!order.getUser().getUid().equals(uid)) {
-            throw new ForbiddenException();
+            throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         } else return OrderDetailResponse.from(order);
     }
 
     @Transactional
     public OrderCancelResponse cancelOrder(Long uid, Long oid) {
-        Order order = orderRepository.findByOid(oid).orElseThrow(ResourceNotFoundException::new);
+        Order order = orderRepository.findByOid(oid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (!order.getUser().getUid().equals(uid)) {
-            throw new ForbiddenException();
+            throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         }
 
         LocalDateTime now = LocalDateTime.now();

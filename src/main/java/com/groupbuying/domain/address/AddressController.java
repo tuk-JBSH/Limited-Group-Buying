@@ -41,7 +41,7 @@ public class AddressController {
             @Valid @RequestBody AddressRegisterRequest addressRegisterRequest
     ) {
         AddressResponse addressResponse = addressService.registerAddress(uid, addressRegisterRequest);
-        return new ResponseEntity<>(ApiResponse.ok(addressResponse), HttpStatus.CREATED);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(addressResponse));
     }
 
     @GetMapping("/api/v1/users/addresses")
@@ -49,6 +49,6 @@ public class AddressController {
             @AuthenticationPrincipal Long uid
     ) {
         List<AddressResponse> addressResponseList = addressService.getAddresses(uid);
-        return new ResponseEntity<>(ApiResponse.ok(addressResponseList), HttpStatus.OK);
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(addressResponseList));
     }
 }

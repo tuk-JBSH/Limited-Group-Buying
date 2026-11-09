@@ -1,6 +1,7 @@
 package com.groupbuying.domain.user;
 
-import com.groupbuying.common.exception.DuplicateEmailException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.user.dto.SignupRequest;
 import com.groupbuying.domain.user.dto.SignupResponse;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +19,7 @@ public class UserService {
 
     private void checkEmail(String email) {
         if(userRepository.existsByEmail(email))
-            throw new DuplicateEmailException();
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
     }
 
     // 응답 DTO 반환
@@ -35,7 +36,7 @@ public class UserService {
         try {
             saved = userRepository.save(user);
         } catch (DataIntegrityViolationException e) {
-            throw new DuplicateEmailException();
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
         return SignupResponse.from(saved);
     }

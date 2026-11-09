@@ -1,6 +1,7 @@
 package com.groupbuying.domain.order;
 
-import com.groupbuying.common.exception.AlreadyProcessedOrderException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.user.User;
 import jakarta.persistence.*;
@@ -81,7 +82,7 @@ public class Order {
 
     public void cancelOrder(LocalDateTime now) {
         if (orderStatus != OrderStatus.ORDER_CREATED) {
-            throw new AlreadyProcessedOrderException();
+            throw new BusinessException(ErrorCode.ALREADY_PROCESSED_ORDER);
         }
 
         orderStatus = OrderStatus.CANCELLED;
@@ -90,7 +91,7 @@ public class Order {
 
     public void completePayment(){
         if(orderStatus != OrderStatus.ORDER_CREATED){
-            throw new AlreadyProcessedOrderException();
+            throw new BusinessException(ErrorCode.ALREADY_PROCESSED_ORDER);
         }
         orderStatus =  OrderStatus.PAYMENT_COMPLETED;
 

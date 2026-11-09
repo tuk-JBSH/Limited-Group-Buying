@@ -31,6 +31,6 @@ public class ProductController {
             @Valid @RequestBody ProductCreateRequest productRegisterRequest
     ) {
         ProductResponse productResponse = productService.createProduct(uid, productRegisterRequest);
-        return new ResponseEntity<>(ApiResponse.ok(productResponse), HttpStatus.CREATED);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(productResponse));
     }
 }

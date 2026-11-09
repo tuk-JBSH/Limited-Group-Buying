@@ -28,6 +28,6 @@ public class SellerController {
             @Valid @RequestBody SellerRegisterRequest sellerRegisterRequest
     ) {
         SellerResponse sellerResponse = sellerService.registerSeller(uid, sellerRegisterRequest);
-        return new ResponseEntity<>(ApiResponse.ok(sellerResponse), HttpStatus.CREATED);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(sellerResponse));
     }
 }

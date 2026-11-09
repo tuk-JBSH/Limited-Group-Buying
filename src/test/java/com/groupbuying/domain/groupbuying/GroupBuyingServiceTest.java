@@ -1,9 +1,7 @@
 package com.groupbuying.domain.groupbuying;
 
-import com.groupbuying.common.exception.DuplicateRoundException;
-import com.groupbuying.common.exception.ForbiddenException;
-import com.groupbuying.common.exception.InvalidInputException;
-import com.groupbuying.common.exception.ResourceNotFoundException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingCreateRequest;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingDetailResponse;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingResponse;
@@ -147,28 +145,28 @@ class GroupBuyingServiceTest {
     }
 
     @Test
-    @DisplayName("판매자 정보가 없으면 ForbiddenException")
+    @DisplayName("판매자 정보가 없으면 FORBIDDEN_ACCESS")
     void create_notSeller_throwsForbidden() {
         given(sellerRepository.findByUserUid(UID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> groupBuyingService.createGroupBuying(UID, validRequest()))
-                .isInstanceOf(ForbiddenException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
         verify(groupBuyingRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("존재하지 않는 상품이면 ResourceNotFoundException")
+    @DisplayName("존재하지 않는 상품이면 RESOURCE_NOT_FOUND")
     void create_unknownProduct_throwsNotFound() {
         given(sellerRepository.findByUserUid(UID)).willReturn(Optional.of(seller()));
         given(productRepository.existsById(PID)).willReturn(false);
 
         assertThatThrownBy(() -> groupBuyingService.createGroupBuying(UID, validRequest()))
-                .isInstanceOf(ResourceNotFoundException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
         verify(groupBuyingRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("판매자가 취급하지 않는 상품이면 ForbiddenException")
+    @DisplayName("판매자가 취급하지 않는 상품이면 FORBIDDEN_ACCESS")
     void create_productNotHandledBySeller_throwsForbidden() {
         given(sellerRepository.findByUserUid(UID)).willReturn(Optional.of(seller()));
         given(productRepository.existsById(PID)).willReturn(true);
@@ -176,42 +174,42 @@ class GroupBuyingServiceTest {
         given(productSellerRepository.existsBySellerSidAndProductPid(SID, PID)).willReturn(false);
 
         assertThatThrownBy(() -> groupBuyingService.createGroupBuying(UID, validRequest()))
-                .isInstanceOf(ForbiddenException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
         verify(groupBuyingRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("시작 일시가 종료 일시와 같거나 늦으면 InvalidInputException")
+    @DisplayName("시작 일시가 종료 일시와 같거나 늦으면 INVALID_INPUT")
     void create_startNotBeforeEnd_throwsInvalidInput() {
         givenSellerAndProduct(150000);
         LocalDateTime base = LocalDateTime.now().plusDays(1);
 
         assertThatThrownBy(() -> groupBuyingService.createGroupBuying(UID, request(99000, base, base)))
-                .isInstanceOf(InvalidInputException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT);
         assertThatThrownBy(() -> groupBuyingService.createGroupBuying(UID, request(99000, base.plusHours(1), base)))
-                .isInstanceOf(InvalidInputException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT);
         verify(groupBuyingRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("할인가가 기본가보다 크면 InvalidInputException")
+    @DisplayName("할인가가 기본가보다 크면 INVALID_INPUT")
     void create_priceOverBasePrice_throwsInvalidInput() {
         givenSellerAndProduct(150000);
         LocalDateTime now = LocalDateTime.now();
 
         assertThatThrownBy(() -> groupBuyingService.createGroupBuying(UID, request(150001, now.plusDays(1), now.plusDays(2))))
-                .isInstanceOf(InvalidInputException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT);
         verify(groupBuyingRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("같은 판매자·상품·회차가 이미 있으면 DuplicateRoundException")
+    @DisplayName("같은 판매자·상품·회차가 이미 있으면 DUPLICATE_ROUND")
     void create_duplicateRound_throwsDuplicate() {
         givenSellerAndProduct(150000);
         given(groupBuyingRepository.existsBySellerSidAndProductPidAndRound(SID, PID, 1)).willReturn(true);
 
         assertThatThrownBy(() -> groupBuyingService.createGroupBuying(UID, validRequest()))
-                .isInstanceOf(DuplicateRoundException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.DUPLICATE_ROUND);
         verify(groupBuyingRepository, never()).save(any());
     }
 
@@ -242,11 +240,11 @@ class GroupBuyingServiceTest {
     }
 
     @Test
-    @DisplayName("존재하지 않는 gid면 ResourceNotFoundException")
+    @DisplayName("존재하지 않는 gid면 RESOURCE_NOT_FOUND")
     void getGroupBuying_unknownGid_throwsNotFound() {
         given(groupBuyingRepository.findById(99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> groupBuyingService.getGroupBuying(99L))
-                .isInstanceOf(ResourceNotFoundException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
     }
 }

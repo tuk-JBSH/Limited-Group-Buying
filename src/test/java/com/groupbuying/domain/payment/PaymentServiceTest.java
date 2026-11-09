@@ -1,11 +1,8 @@
 package com.groupbuying.domain.payment;
 
-import com.groupbuying.common.exception.AlreadyProcessedOrderException;
-import com.groupbuying.common.exception.ForbiddenException;
-import com.groupbuying.common.exception.OrderExpiredException;
-import com.groupbuying.common.exception.PaymentAmountMismatchException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.common.exception.PgServiceUnavailableException;
-import com.groupbuying.common.exception.ResourceNotFoundException;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.order.Order;
 import com.groupbuying.domain.order.OrderRepository;
@@ -161,38 +158,38 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("없는 주문은 ResourceNotFoundException, 타인 주문은 ForbiddenException (저장·PG 호출 없음)")
+    @DisplayName("없는 주문은 RESOURCE_NOT_FOUND, 타인 주문은 FORBIDDEN_ACCESS (저장·PG 호출 없음)")
     void notFound_and_otherUser() {
         given(orderRepository.findByOid(OID)).willReturn(Optional.empty());
-        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
 
         given(orderRepository.findByOid(OID)).willReturn(Optional.of(order(999L, OrderStatus.ORDER_CREATED, LocalDateTime.now())));
-        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
 
         verify(paymentRepository, never()).save(any());
         verify(paymentGateway, never()).approvePayment(any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
-    @DisplayName("ORDER_CREATED가 아닌 주문(CANCELLED, PAYMENT_COMPLETED인데 성공 결제 없음)은 AlreadyProcessedOrderException")
+    @DisplayName("ORDER_CREATED가 아닌 주문(CANCELLED, PAYMENT_COMPLETED인데 성공 결제 없음)은 ALREADY_PROCESSED_ORDER")
     void notOrderCreated_throwsAlreadyProcessed() {
         givenOrder(order(UID, OrderStatus.CANCELLED, LocalDateTime.now().minusMinutes(1)));
-        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         givenOrder(order(UID, OrderStatus.PAYMENT_COMPLETED, LocalDateTime.now().minusMinutes(1)));
-        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         verify(paymentRepository, never()).save(any());
         verify(paymentGateway, never()).approvePayment(any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
-    @DisplayName("만료된 주문은 OrderExpiredException이고 결제 기록·PG 호출이 없으며 주문은 그대로다")
+    @DisplayName("만료된 주문은 ORDER_EXPIRED이고 결제 기록·PG 호출이 없으며 주문은 그대로다")
     void expired_throwsAndTouchesNothing() {
         Order expired = order(UID, OrderStatus.ORDER_CREATED, LocalDateTime.now().minusMinutes(6));
         givenOrder(expired);
 
-        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(OrderExpiredException.class);
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ORDER_EXPIRED);
 
         assertThat(expired.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
         assertThat(groupBuying.getQtySold()).isEqualTo(10);
@@ -201,13 +198,13 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("금액이 주문 총액과 1이라도 다르면 PaymentAmountMismatchException (결제 기록·PG 호출 없음)")
+    @DisplayName("금액이 주문 총액과 1이라도 다르면 PAYMENT_AMOUNT_MISMATCH (결제 기록·PG 호출 없음)")
     void amountMismatch_throws() {
         givenOrder(aliveOrder());
-        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(98999))).isInstanceOf(PaymentAmountMismatchException.class);
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(98999))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.PAYMENT_AMOUNT_MISMATCH);
 
         givenOrder(aliveOrder());
-        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99001))).isInstanceOf(PaymentAmountMismatchException.class);
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99001))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.PAYMENT_AMOUNT_MISMATCH);
 
         verify(paymentRepository, never()).save(any());
         verify(paymentGateway, never()).approvePayment(any(), org.mockito.ArgumentMatchers.anyInt());
@@ -218,6 +215,6 @@ class PaymentServiceTest {
     void expired_beforeAmountMismatch() {
         givenOrder(order(UID, OrderStatus.ORDER_CREATED, LocalDateTime.now().minusMinutes(6)));
 
-        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(1))).isInstanceOf(OrderExpiredException.class);
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ORDER_EXPIRED);
     }
 }

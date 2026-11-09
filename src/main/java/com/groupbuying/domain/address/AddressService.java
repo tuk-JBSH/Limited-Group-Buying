@@ -1,6 +1,7 @@
 package com.groupbuying.domain.address;
 
-import com.groupbuying.common.exception.UnauthorizedException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.address.dto.AddressRegisterRequest;
 import com.groupbuying.domain.address.dto.AddressResponse;
 import com.groupbuying.domain.user.User;
@@ -29,7 +30,7 @@ public class AddressService {
     // uid와 AddressRegisterRequest를 받아 Address를 만들어 저장하고 AddressResponse를 반환
     @Transactional
     public AddressResponse registerAddress(Long uid, AddressRegisterRequest addressRegisterRequest) {
-        User user = userRepository.findById(uid).orElseThrow(UnauthorizedException::new);
+        User user = userRepository.findById(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         String addr = addressRegisterRequest.getAddress();
         Address address = Address.builder().address(addr).user(user).build();
 

@@ -1,6 +1,7 @@
 package com.groupbuying.domain.address;
 
-import com.groupbuying.common.exception.UnauthorizedException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.address.dto.AddressRegisterRequest;
 import com.groupbuying.domain.address.dto.AddressResponse;
 import com.groupbuying.domain.user.User;
@@ -74,14 +75,14 @@ class AddressServiceTest {
     }
 
     @Test
-    @DisplayName("토큰의 사용자가 존재하지 않으면 UnauthorizedException이 발생하고 저장하지 않는다")
+    @DisplayName("토큰의 사용자가 존재하지 않으면 UNAUTHORIZED이 발생하고 저장하지 않는다")
     void registerAddress_unknownUser_throwsUnauthorized() {
         // given
         given(userRepository.findById(999L)).willReturn(Optional.empty());
 
         // when & then
         assertThatThrownBy(() -> addressService.registerAddress(999L, request("주소")))
-                .isInstanceOf(UnauthorizedException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.UNAUTHORIZED);
         verify(addressRepository, never()).save(any());
     }
 

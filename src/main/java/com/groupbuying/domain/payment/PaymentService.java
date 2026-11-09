@@ -1,6 +1,8 @@
 package com.groupbuying.domain.payment;
 
-import com.groupbuying.common.exception.*;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
+import com.groupbuying.common.exception.PgServiceUnavailableException;
 import com.groupbuying.domain.order.Order;
 import com.groupbuying.domain.order.OrderRepository;
 import com.groupbuying.domain.order.OrderStatus;
@@ -27,9 +29,9 @@ public class PaymentService {
     public PaymentResult requestPayment(Long uid, PaymentRequest request){
         LocalDateTime now = LocalDateTime.now();
 
-        Order order = orderRepository.findByOid(request.getOid()).orElseThrow(ResourceNotFoundException::new);
+        Order order = orderRepository.findByOid(request.getOid()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if(!uid.equals(order.getUser().getUid())) {
-            throw new ForbiddenException();
+            throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         }
 
         Optional<Payment> payment = paymentRepository.findByOrderOidAndStatus(order.getOid(), PaymentStatus.SUCCESS);
@@ -38,13 +40,13 @@ public class PaymentService {
         }
 
         if(order.getOrderStatus() != OrderStatus.ORDER_CREATED){
-            throw new AlreadyProcessedOrderException();
+            throw new BusinessException(ErrorCode.ALREADY_PROCESSED_ORDER);
         }
         if(!now.isBefore(order.getExpiresAt())){
-            throw new OrderExpiredException();
+            throw new BusinessException(ErrorCode.ORDER_EXPIRED);
         }
         if(!request.getAmount().equals(order.getTotalAmount())){
-            throw new PaymentAmountMismatchException();
+            throw new BusinessException(ErrorCode.PAYMENT_AMOUNT_MISMATCH);
         }
 
         Payment created = Payment.builder().order(order).amount(request.getAmount())
@@ -67,10 +69,10 @@ public class PaymentService {
     @Transactional(readOnly = true)
     public PaymentResponse getPayment(Long uid, Long paymentId){
         Payment payment = paymentRepository.findWithOrderAndUserByPaymentId(paymentId)
-                .orElseThrow(ResourceNotFoundException::new);
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
         if(!uid.equals(payment.getOrder().getUser().getUid())) {
-            throw new ForbiddenException();
+            throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         }
 
         return PaymentResponse.from(payment);

@@ -1,8 +1,7 @@
 package com.groupbuying.domain.seller;
 
-import com.groupbuying.common.exception.AlreadySellerException;
-import com.groupbuying.common.exception.DuplicateBusinessNumException;
-import com.groupbuying.common.exception.UnauthorizedException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.seller.dto.SellerRegisterRequest;
 import com.groupbuying.domain.seller.dto.SellerResponse;
 import com.groupbuying.domain.user.Role;
@@ -74,42 +73,42 @@ class SellerServiceTest {
     }
 
     @Test
-    @DisplayName("존재하지 않는 사용자의 uid면 UnauthorizedException")
+    @DisplayName("존재하지 않는 사용자의 uid면 UNAUTHORIZED")
     void registerSeller_unknownUser_throwsUnauthorized() {
         given(userRepository.findById(9L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> sellerService.registerSeller(9L, request()))
-                .isInstanceOf(UnauthorizedException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.UNAUTHORIZED);
         verify(sellerRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("이미 판매자인 사용자는 AlreadySellerException이고 저장하지 않는다")
+    @DisplayName("이미 판매자인 사용자는 ALREADY_SELLER이고 저장하지 않는다")
     void registerSeller_alreadySeller_throwsException() {
         User user = user();
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
         given(sellerRepository.existsByUserUid(1L)).willReturn(true);
 
         assertThatThrownBy(() -> sellerService.registerSeller(1L, request()))
-                .isInstanceOf(AlreadySellerException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_SELLER);
         verify(sellerRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("이미 등록된 사업자번호면 DuplicateBusinessNumException이고 역할을 바꾸지 않는다")
+    @DisplayName("이미 등록된 사업자번호면 DUPLICATE_BUSINESS_NUM이고 역할을 바꾸지 않는다")
     void registerSeller_duplicateBusinessNum_throwsException() {
         User user = user();
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
         given(sellerRepository.existsByBusinessNum("123-45-67890")).willReturn(true);
 
         assertThatThrownBy(() -> sellerService.registerSeller(1L, request()))
-                .isInstanceOf(DuplicateBusinessNumException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.DUPLICATE_BUSINESS_NUM);
         verify(sellerRepository, never()).save(any());
         assertThat(user.getRole()).isEqualTo(Role.USER);
     }
 
     @Test
-    @DisplayName("동시 요청으로 DB 유일 제약에 걸리면 DuplicateBusinessNumException이고 역할을 바꾸지 않는다")
+    @DisplayName("동시 요청으로 DB 유일 제약에 걸리면 DUPLICATE_BUSINESS_NUM이고 역할을 바꾸지 않는다")
     void registerSeller_uniqueConstraintViolation_throwsDuplicate() {
         User user = user();
         given(userRepository.findById(1L)).willReturn(Optional.of(user));
@@ -117,7 +116,7 @@ class SellerServiceTest {
         given(sellerRepository.save(any(Seller.class))).willThrow(new DataIntegrityViolationException("unique"));
 
         assertThatThrownBy(() -> sellerService.registerSeller(1L, request()))
-                .isInstanceOf(DuplicateBusinessNumException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.DUPLICATE_BUSINESS_NUM);
         assertThat(user.getRole()).isEqualTo(Role.USER);
     }
 }
