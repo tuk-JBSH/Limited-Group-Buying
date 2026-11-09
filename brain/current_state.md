@@ -176,6 +176,11 @@
 - [ ] 원자적 쿼리 / Redis 분산락 비교 후 리포트 작성 (`docs/troubleshooting/level_1.md`)
 - [ ] (2026-11-02 기록) 목록 API 성능 측정 후 페이징 방식 결정: 대량 데이터(수십만~수백만 건)로 offset 페이징(깊은 페이지 `OFFSET`, `COUNT(*)` 비용, 실행 계획)을 k6로 측정 → 근거가 있으면 커서 방식(`(created_at, oid)` 기준)으로 전환하고 전/후 비교. 커서 전환은 응답의 `pageNumber`/`totalElements`가 사라져 API 명세·openapi·공동구매 목록(S5)까지 바뀌므로 S7 이후 별도 작업으로 한다. 필요한 인덱스는 Flyway `V4__...sql`로 추가(`V1`~`V3`은 사용 중). QueryDSL은 커서·동적 필터 조합이 필요해질 때 Boot 4(Hibernate 7) 호환성을 먼저 확인하고 도입 여부 결정(현재는 JPQL `@Query`로 충분)
 
+### 개발 도구 메모: 코드 지도 (repomix)
+- 생성 명령: `npx repomix --include "src/main/**" -o PROJECT_MAP.md` (생성 파일이라 `.gitignore`에 있고 커밋하지 않는다. 코드가 바뀌면 낡으므로 필요할 때 다시 만든다)
+- `--compress`는 쓰지 않는다: 함수 본문과 함께 **어노테이션이 모두 사라져** 엔드포인트 경로(`@PostMapping`/`@GetMapping`), 트랜잭션 규칙(`noRollbackFor`), `@Query`를 지도에서 알 수 없다(2026-11-09 측정: 원본 27,618 토큰, 압축 18,208 토큰, 약 34% 감소, 어노테이션 보존 0)
+- `src/main` 전체가 약 2.8만 토큰이라 이 규모에서는 토큰 절감 효과가 작다. 문서(`docs/`, `brain/`)까지 넣으면 지도가 오히려 커지므로 코드만 `--include`로 좁힌다
+
 ---
 
 ## ⚠️ Known Issues / Risk Items
