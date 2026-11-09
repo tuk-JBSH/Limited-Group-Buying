@@ -15,7 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -36,15 +35,12 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// S8 동시성(2): 재고를 "되돌리는" 경로(취소, 만료 배치)가 락 없이 qtySold를 바꾸는지 관측한다.
-// 주문 생성은 재고 행에 PESSIMISTIC_WRITE를 걸지만, 취소·만료는 join fetch로 읽은 공동구매에 releaseStock을 호출하며 잠금이 없다.
-//
-// 관측 단계에서는 실패해야 하는 테스트가 있으므로 환경변수가 있을 때만 실행한다.
-//   RUN_CONCURRENCY=true ./gradlew cleanTest test --tests '*StockReleaseConcurrencyTest' -i
+// S8 동시성(2): 재고를 "되돌리는" 경로(취소, 만료 배치)가 주문 생성과 겹쳐도 qtySold가 맞는지 검증한다.
+// 해제 경로에 잠금(주문 → 공동구매)을 넣기 전에는 B·A·C·C1이 실패했다(docs/troubleshooting/level_1.md Case 2).
+// 잠금이 사라지면 다시 실패하므로 회귀 방지용으로 항상 실행한다.
 //
 // 일부러 @Transactional을 붙이지 않는다(스레드마다 자기 트랜잭션이어야 실제 경합이 생긴다).
 @SpringBootTest
-@EnabledIfEnvironmentVariable(named = "RUN_CONCURRENCY", matches = "true")
 class StockReleaseConcurrencyTest {
 
     private static final int STOCK = 10;
@@ -267,5 +263,41 @@ class StockReleaseConcurrencyTest {
 
         assertThat(totalProcessed).as("같은 주문이 두 번 이상 처리됐다(이중 취소). " + report).isEqualTo(1);
         assertThat(qtySold).as("재고가 한 번만 복구돼야 한다. " + report).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("D. 만료 배치 10번이 겹쳐 돌고 새 주문 생성이 함께 일어나도, 만료 주문 10건은 각각 정확히 한 번만 취소되고 qtySold는 살아있는 주문 수와 같다")
+    void expirationBatchesAndCreatesOverlap_stockMustMatchActiveOrders() throws Exception {
+        setQtySold(STOCK);
+        for (int i = 0; i < STOCK; i++) {
+            existingOrder(buyers.get(i), LocalDateTime.now().minusDays(1));   // 모두 만료된 주문
+        }
+
+        AtomicInteger batchProcessed = new AtomicInteger();
+        List<Supplier<String>> tasks = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            tasks.add(() -> "배치:" + attempt(() -> batchProcessed.addAndGet(orderService.cancelExpiredOrders(LocalDateTime.now()))));
+        }
+        for (int i = STOCK; i < BUYERS; i++) {
+            User creator = buyers.get(i);
+            OrderCreateRequest request = OrderCreateRequest.builder()
+                    .gid(groupBuying.getGid()).qty(1).deliveryAddress("서울").build();
+            tasks.add(() -> "생성:" + attempt(() -> orderService.createOrder(creator.getUid(), request)));
+        }
+        Map<String, Integer> result = runConcurrently(tasks);
+
+        long active = countByStatus(OrderStatus.ORDER_CREATED) + countByStatus(OrderStatus.PAYMENT_COMPLETED);
+        long cancelled = countByStatus(OrderStatus.CANCELLED);
+        int qtySold = qtySold();
+        String report = "[D 배치 겹침 + 생성] 결과=" + result + ", 배치가 취소한 합계=" + batchProcessed.get() + " (기대 " + STOCK + ")"
+                + ", CANCELLED=" + cancelled + ", 살아있는 주문=" + active + ", qtySold=" + qtySold + " (기대: qtySold == 살아있는 주문)";
+        System.out.println("[동시성 관측] " + report);
+
+        assertThat(batchProcessed.get()).as("만료 주문이 정확히 한 번씩 취소되지 않았다. " + report).isEqualTo(STOCK);
+        assertThat(cancelled).as(report).isEqualTo(STOCK);
+        assertThat(active).as("오버셀. " + report).isLessThanOrEqualTo(STOCK);
+        assertThat((long) qtySold).as("재고 카운터가 살아있는 주문 수와 다르다. " + report).isEqualTo(active);
+        assertThat(result.keySet()).as("교착 등 예상 밖 실패. " + report)
+                .allMatch(k -> k.equals("배치:OK") || k.equals("생성:OK") || k.equals("생성:OUT_OF_STOCK"));
     }
 }

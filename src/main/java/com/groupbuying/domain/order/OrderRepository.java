@@ -48,8 +48,8 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByOidOnPessimisticLock(@Param("oid") Long oid);
 
     @Query("""
-            SELECT o FROM Order o JOIN FETCH o.groupBuying gb WHERE o.orderStatus = :orderStatus 
+            SELECT o.oid FROM Order o WHERE o.orderStatus = :orderStatus
                         and o.expiresAt <= :now
             """)
-    List<Order> findExpiredOrders(@Param("orderStatus") OrderStatus orderStatus, @Param("now") LocalDateTime now);
+    List<Long> findOidInExpiredOrders(@Param("orderStatus") OrderStatus orderStatus, @Param("now") LocalDateTime now);
 }

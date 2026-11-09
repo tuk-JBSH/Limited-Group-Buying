@@ -148,4 +148,39 @@ class OrderRepositoryTest {
         assertThat(found.getGroupBuying().getGid()).isEqualTo(gb.getGid());
         assertThat(found.getOid()).isEqualTo(saved.getOid());
     }
+
+    // 만료 주문 id 조회: expiresAt = createdAt + 5분
+    private Order saveOrderExpiringAt(LocalDateTime expiresAt, OrderStatus status) {
+        Order order = orderRepository.save(Order.builder().user(buyer).groupBuying(gb)
+                .deliveryAddress("서울").qty(1).unitPrice(99000).totalAmount(99000).createdAt(expiresAt.minusMinutes(5)).build());
+        ReflectionTestUtils.setField(order, "orderStatus", status);
+        return order;
+    }
+
+    @Test
+    @DisplayName("만료 주문 id 조회: ORDER_CREATED이고 expiresAt <= now인 주문의 oid만 돌려준다 (경계 포함, 다른 상태 제외)")
+    void findOidInExpiredOrders_filtersByStatusAndExpiry() {
+        Order expired = saveOrderExpiringAt(NOW.minusMinutes(1), OrderStatus.ORDER_CREATED);
+        Order atBoundary = saveOrderExpiringAt(NOW, OrderStatus.ORDER_CREATED);                 // 만료 시각 정각은 대상
+        Order notYet = saveOrderExpiringAt(NOW.plusSeconds(1), OrderStatus.ORDER_CREATED);      // 아직 만료 전
+        Order cancelled = saveOrderExpiringAt(NOW.minusMinutes(1), OrderStatus.CANCELLED);      // 이미 취소
+        Order paid = saveOrderExpiringAt(NOW.minusMinutes(1), OrderStatus.PAYMENT_COMPLETED);   // 결제 완료
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Long> oids = orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, NOW);
+
+        assertThat(oids).containsExactlyInAnyOrder(expired.getOid(), atBoundary.getOid());
+        assertThat(oids).doesNotContain(notYet.getOid(), cancelled.getOid(), paid.getOid());
+    }
+
+    @Test
+    @DisplayName("만료 주문 id 조회: 만료된 주문이 없으면 빈 목록")
+    void findOidInExpiredOrders_noneExpired_returnsEmpty() {
+        saveOrderExpiringAt(NOW.plusMinutes(1), OrderStatus.ORDER_CREATED);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, NOW)).isEmpty();
+    }
 }

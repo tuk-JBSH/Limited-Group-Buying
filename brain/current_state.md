@@ -172,7 +172,7 @@
 - [x] 락 없이 100 스레드 동시 주문 테스트 → 오버셀 직접 관측 (2026-11-09: 재고 10에 주문 20~21건·`qtySold` 8~10·교착 79~80건, `OrderConcurrencyTest`, 기록: `docs/troubleshooting/level_1.md` Case 1)
 - 측정값은 `docs/metrics.md`에 실측만 기록한다(예측·추정 금지, 전/후는 같은 조건)
 - [ ] (S7에서 이월) 같은 주문의 동시 결제 요청(이중 승인, `Optional` 단건 조회 예외), 결제와 만료 배치·사용자 취소의 경합, PG 호출이 DB 트랜잭션 안에서 커넥션을 점유하는 문제를 재현하고 해결(PG 호출을 트랜잭션 밖으로 분리하는 구조 포함)
-- [ ] `@Lock(PESSIMISTIC_WRITE)` 도입 후 재검증, k6 1,000~2,000건 부하, HikariCP 병목 관측 (2026-11-09 진행: 주문 생성에 `PESSIMISTIC_WRITE` 적용·재검증 완료 — 재고 10/100명에서 주문 10·`qtySold` 10·교착 0, 6회. 남음: 취소·만료·PG 보상 경로 잠금, k6, HikariCP)
+- [ ] `@Lock(PESSIMISTIC_WRITE)` 도입 후 재검증, k6 1,000~2,000건 부하, HikariCP 병목 관측 (2026-11-09 진행: 주문 생성에 `PESSIMISTIC_WRITE` 적용·재검증 완료 — 재고 10/100명에서 주문 10·`qtySold` 10·교착 0, 6회. 2026-11-09 추가: 사용자 취소·만료 배치까지 잠금 적용(주문 → 공동구매 순서, 만료 배치는 건별 트랜잭션, 대가로 500건 처리 약 12배 느려짐). 남음: PG 보상·동시 결제 경로 잠금, 배치 처리량 개선 측정, k6, HikariCP)
 - [ ] 원자적 쿼리 / Redis 분산락 비교 후 리포트 작성 (`docs/troubleshooting/level_1.md`)
 - [ ] (2026-11-02 기록) 목록 API 성능 측정 후 페이징 방식 결정: 대량 데이터(수십만~수백만 건)로 offset 페이징(깊은 페이지 `OFFSET`, `COUNT(*)` 비용, 실행 계획)을 k6로 측정 → 근거가 있으면 커서 방식(`(created_at, oid)` 기준)으로 전환하고 전/후 비교. 커서 전환은 응답의 `pageNumber`/`totalElements`가 사라져 API 명세·openapi·공동구매 목록(S5)까지 바뀌므로 S7 이후 별도 작업으로 한다. 필요한 인덱스는 Flyway `V4__...sql`로 추가(`V1`~`V3`은 사용 중). QueryDSL은 커서·동적 필터 조합이 필요해질 때 Boot 4(Hibernate 7) 호환성을 먼저 확인하고 도입 여부 결정(현재는 JPQL `@Query`로 충분)
 

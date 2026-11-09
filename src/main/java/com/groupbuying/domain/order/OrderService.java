@@ -29,6 +29,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final GroupBuyingRepository groupBuyingRepository;
     private final UserRepository userRepository;
+    private final ExpiredOrderCanceller expiredOrderCanceller;
     private static final List<OrderStatus> ACTIVE_STATUSES =
             List.of(OrderStatus.ORDER_CREATED, OrderStatus.PAYMENT_COMPLETED);
 
@@ -105,14 +106,18 @@ public class OrderService {
         return OrderCancelResponse.from(order);
     }
 
-    @Transactional
     public int cancelExpiredOrders(LocalDateTime now){
-        List<Order> expiredOrders = orderRepository.findExpiredOrders(OrderStatus.ORDER_CREATED, now);
-        for (Order order : expiredOrders) {
-            order.cancelOrder(now);
-            order.getGroupBuying().releaseStock(order.getQty());
+        List<Long> expiredOrdersOid = orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now);
+        int cnt = 0;
+        for (Long oid : expiredOrdersOid) {
+            try{
+                boolean isCancelled = expiredOrderCanceller.cancelIfExpired(oid, now);
+                if(isCancelled) cnt++;
+            } catch (RuntimeException e) {
+                log.error("만료 주문 취소 실패 : oid = {}", oid, e);
+            }
         }
 
-        return expiredOrders.size();
+        return cnt;
     }
 }
