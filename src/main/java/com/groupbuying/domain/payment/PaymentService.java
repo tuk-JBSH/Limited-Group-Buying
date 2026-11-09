@@ -63,4 +63,16 @@ public class PaymentService {
         }
         return PaymentResult.created(PaymentResponse.from(p));
     }
+
+    @Transactional(readOnly = true)
+    public PaymentResponse getPayment(Long uid, Long paymentId){
+        Payment payment = paymentRepository.findWithOrderAndUserByPaymentId(paymentId)
+                .orElseThrow(ResourceNotFoundException::new);
+
+        if(!uid.equals(payment.getOrder().getUser().getUid())) {
+            throw new ForbiddenException();
+        }
+
+        return PaymentResponse.from(payment);
+    }
 }

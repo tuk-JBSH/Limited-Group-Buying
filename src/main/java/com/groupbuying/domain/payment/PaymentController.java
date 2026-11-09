@@ -8,9 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequiredArgsConstructor
@@ -26,5 +24,15 @@ public class PaymentController {
 
         return ResponseEntity.status(status)
                 .body(ApiResponse.ok(res.getPaymentResponse()));
+    }
+
+    @GetMapping("/api/v1/payments/{paymentId}")
+    public ResponseEntity<ApiResponse<PaymentResponse>> getPayment(
+            @AuthenticationPrincipal Long uid,
+            @PathVariable("paymentId") Long paymentId) {
+
+        PaymentResponse paymentResponse = paymentService.getPayment(uid, paymentId);
+
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(paymentResponse));
     }
 }
