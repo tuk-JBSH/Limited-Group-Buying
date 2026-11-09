@@ -222,6 +222,28 @@ class StockReleaseConcurrencyTest {
     }
 
     @Test
+    @DisplayName("C1. 같은 주문을 사용자가 동시에 20번 취소해도 정확히 한 번만 성공하고 재고는 한 번만 복구된다")
+    void sameOrderCancelledConcurrently_succeedsExactlyOnce() throws Exception {
+        setQtySold(2);   // 이 주문(1) + 다른 진행 중 주문(1)이 차감한 상태
+        User owner = buyers.get(0);
+        Order order = existingOrder(owner, LocalDateTime.now());
+
+        List<Supplier<String>> tasks = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            tasks.add(() -> attempt(() -> orderService.cancelOrder(owner.getUid(), order.getOid())));
+        }
+        Map<String, Integer> result = runConcurrently(tasks);
+
+        int qtySold = qtySold();
+        String report = "[C1 같은 주문 사용자 취소 20번] 결과=" + result + ", qtySold=" + qtySold + " (기대 1)";
+        System.out.println("[동시성 관측] " + report);
+
+        assertThat(result.get("OK")).as("이중 취소가 성공했다. " + report).isEqualTo(1);
+        assertThat(result.keySet()).as("예상 밖 실패. " + report).containsOnly("OK", "ALREADY_PROCESSED_ORDER");
+        assertThat(qtySold).as(report).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("C. 같은 주문을 사용자 취소 10번과 만료 배치 10번이 동시에 처리해도 정확히 한 번만 처리되어야 한다 (이중 처리)")
     void cancelAndExpirationOnSameOrder_mustProcessExactlyOnce() throws Exception {
         setQtySold(2);   // 이 주문(1) + 다른 진행 중 주문(1)이 차감한 상태

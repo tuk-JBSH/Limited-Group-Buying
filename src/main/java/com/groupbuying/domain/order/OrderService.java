@@ -91,14 +91,16 @@ public class OrderService {
 
     @Transactional
     public OrderCancelResponse cancelOrder(Long uid, Long oid) {
-        Order order = orderRepository.findByOid(oid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Order order = orderRepository.findByOidOnPessimisticLock(oid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (!order.getUser().getUid().equals(uid)) {
             throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         }
 
         LocalDateTime now = LocalDateTime.now();
         order.cancelOrder(now);
-        order.getGroupBuying().releaseStock(order.getQty());
+        GroupBuying gb = groupBuyingRepository.findByIdOnPessimisticLock(order.getGroupBuying().getGid())
+                .orElseThrow(()-> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        gb.releaseStock(order.getQty());
 
         return OrderCancelResponse.from(order);
     }
