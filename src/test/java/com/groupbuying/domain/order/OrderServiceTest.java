@@ -84,7 +84,7 @@ class OrderServiceTest {
 
     private void givenUserAndGroupBuying(GroupBuying groupBuying) {
         given(userRepository.findById(UID)).willReturn(Optional.of(user));
-        given(groupBuyingRepository.findById(GID)).willReturn(Optional.of(groupBuying));
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(groupBuying));
     }
 
     @Test
@@ -182,7 +182,7 @@ class OrderServiceTest {
     @DisplayName("공동구매가 없으면 RESOURCE_NOT_FOUND")
     void createOrder_groupBuyingNotFound() {
         given(userRepository.findById(UID)).willReturn(Optional.of(user));
-        given(groupBuyingRepository.findById(GID)).willReturn(Optional.empty());
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
         verify(orderRepository, never()).save(any());

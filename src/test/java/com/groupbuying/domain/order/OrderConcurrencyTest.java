@@ -15,7 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -38,14 +37,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 // S8 동시성: 재고 10개짜리 공동구매에 서로 다른 사용자 100명이 동시에 주문한다.
 // 기대: 주문은 정확히 10건만 생기고, 나머지 90건은 OUT_OF_STOCK이며, qtySold == 주문 건수.
 //
-// 락을 도입하기 전에는 이 테스트가 실패해야 한다(오버셀 관측용).
-// 느리고 DB를 오래 점유하므로 평소 빌드에서는 건너뛰고 환경변수가 있을 때만 실행한다.
-//   RUN_CONCURRENCY=true ./gradlew test --tests '*OrderConcurrencyTest'
+// 재고 행에 비관적 락(PESSIMISTIC_WRITE)을 걸기 전에는 이 테스트가 실패했다(오버셀·교착 관측: docs/troubleshooting/level_1.md Case 1).
+// 락이 사라지면 다시 실패하므로 회귀 방지용으로 항상 실행한다.
 //
 // 일부러 @Transactional을 붙이지 않는다: 각 스레드가 자기 트랜잭션을 가져야 실제 경합이 생기고,
 // 테스트 트랜잭션 하나로 묶으면 모든 스레드가 같은 데이터를 보지 않는다.
 @SpringBootTest
-@EnabledIfEnvironmentVariable(named = "RUN_CONCURRENCY", matches = "true")
 class OrderConcurrencyTest {
 
     private static final int THREADS = 100;
@@ -149,5 +146,9 @@ class OrderConcurrencyTest {
         assertThat(orderCount).as("오버셀: 저장된 주문이 재고를 넘었다. " + report).isLessThanOrEqualTo(STOCK);
         assertThat((long) qtySold).as("재고 카운터가 실제 주문 건수와 다르다(갱신 손실). " + report).isEqualTo(orderCount);
         assertThat(success.get()).as("성공 응답 수와 저장된 주문 수가 다르다. " + report).isEqualTo((int) orderCount);
+        assertThat(orderCount).as("재고가 남았는데 팔리지 않았다(과소 판매). " + report).isEqualTo(STOCK);
+        assertThat(failureSummary).as("재고 부족 외의 실패가 있다(교착 등). " + report)
+                .containsOnlyKeys("OUT_OF_STOCK");
+        assertThat(failureSummary.get("OUT_OF_STOCK")).as(report).isEqualTo(THREADS - STOCK);
     }
 }

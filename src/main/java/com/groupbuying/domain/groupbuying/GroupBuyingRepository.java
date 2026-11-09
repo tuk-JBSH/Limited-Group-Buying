@@ -1,13 +1,16 @@
 package com.groupbuying.domain.groupbuying;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Repository
 public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> {
@@ -17,6 +20,9 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
             value =  "SELECT gb FROM GroupBuying gb join fetch gb.product join fetch gb.seller")
     Page<GroupBuying> findAllWithProductAndSeller(Pageable pageable);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT gb FROM GroupBuying gb WHERE gb.gid=:gid")
+    Optional<GroupBuying> findByIdOnPessimisticLock(@Param("gid") Long gid);
 
     @Query(countQuery =
             """

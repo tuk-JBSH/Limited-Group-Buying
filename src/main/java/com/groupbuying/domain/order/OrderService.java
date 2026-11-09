@@ -39,7 +39,7 @@ public class OrderService {
         LocalDateTime now = LocalDateTime.now();
         User user = userRepository.findById(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         Long gid = orderCreateRequest.getGid();
-        GroupBuying groupBuying = groupBuyingRepository.findById(gid)
+        GroupBuying groupBuying = groupBuyingRepository.findByIdOnPessimisticLock(gid)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Optional<Order> active = orderRepository.findActiveOrder(uid, gid, ACTIVE_STATUSES);
 

@@ -16,7 +16,9 @@
 | 락 없는 동시 주문: 저장된 주문 수 | **측정함 (기준값)** | 20, 20, 20, 21건 (재고 10) | 서로 다른 100명 동시 주문, MySQL 8.0 Testcontainers, HikariCP 기본값 | [level_1.md Case 1](troubleshooting/level_1.md) |
 | 락 없는 동시 주문: `qtySold` | **측정함 (기준값)** | 8, 9, 9, 10 (실제 주문 20~21건) | 위와 같음 | 위와 같음 |
 | 락 없는 동시 주문: 교착으로 실패한 요청 | **측정함 (기준값)** | 80, 80, 80, 79건 / 100건 | 위와 같음 | 위와 같음 |
-| 락 도입 후 저장된 주문 수·`qtySold`·소요 시간 | 측정 전 | | 위와 같은 조건 | |
+| `PESSIMISTIC_WRITE` 적용 후 저장된 주문 수 / `qtySold` / 교착 | **측정함** | 10 / 10 / 0건 (6회 모두, 오버셀 20~21건에서 0건) | 위와 같은 조건, `OrderConcurrencyTest` | [level_1.md](troubleshooting/level_1.md) |
+| `PESSIMISTIC_WRITE` 적용 후 테스트 케이스 시간 | **측정함** | 2.3~5.0초 (준비 포함, 순수 처리량 아님) | 위와 같음 | 위와 같음 |
+| 락 방식별 처리량·p95 | 측정 전 | | k6 | |
 | 조회 API 쿼리 수: 주문 상세 | **측정함 (현재값)** | 1회 | `join fetch`, 요청 1건, Hibernate 통계(`getPrepareStatementCount`) | `OrderDetailControllerTest#detail_singleQuery` |
 | 조회 API 쿼리 수: 결제 상세 | **측정함 (현재값)** | 1회 | 위와 같음 | `PaymentDetailControllerTest#detail_singleQuery` |
 | 조회 API 쿼리 수: `join fetch` 없는 경우(개선 전) | 측정 전 | | 연관 N건이 있는 목록으로 측정해야 함 | |
@@ -34,7 +36,8 @@
 | S7 `PaymentController.requestPayment` | 3 | 3 | |
 | S7 `PaymentService.getPayment` 조회 | 6 | 6 | 처음엔 `oid`로 조회하는 변이가 살아남음 → 주문 id와 결제 id가 우연히 같던 테스트 약점 발견·보강 후 검출 |
 | 예외 통일 리팩터링 | 3 | 3 | 에러 코드를 틀리게 바꾼 변이 |
-| 전체 테스트 수 | | 296개 통과 | 동시성 테스트 1개는 옵트인(건너뜀), 2026-11-09 기준 |
+| S8 재고 락(`findByIdOnPessimisticLock`) | 2 | 2 | 락 조회를 `findById`로 되돌림(동시성 테스트 실패), `@Lock`만 삭제(동시성+저장소 테스트 실패) |
+| 전체 테스트 수 | | 299개 통과 | 동시성 테스트 포함(항상 실행), 2026-11-09 기준 |
 
 CI 안정성(2026-11-09, S7·예외 통일 PR): 외부 서버 문제로 CI가 총 4번 실패했고(Gradle 배포판 타임아웃 2회, GitHub 504 1회, Maven Central 429 1회) 코드 때문에 실패한 적은 없다. `networkTimeout`을 10초에서 60초로 올렸다.
 
