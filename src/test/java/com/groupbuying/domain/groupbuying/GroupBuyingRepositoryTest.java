@@ -7,6 +7,8 @@ import com.groupbuying.domain.seller.Seller;
 import com.groupbuying.domain.seller.SellerRepository;
 import com.groupbuying.domain.user.User;
 import com.groupbuying.domain.user.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,8 @@ class GroupBuyingRepositoryTest {
     private SellerRepository sellerRepository;
     @Autowired
     private ProductRepository productRepository;
+    @Autowired
+    private EntityManager entityManager;
 
     private Seller seller;
     private Product product;
@@ -155,5 +159,27 @@ class GroupBuyingRepositoryTest {
                         .as("쿼리가 %s로 분류한 건은 엔티티 계산도 %s여야 한다", status, status).isEqualTo(status);
             }
         }
+    }
+
+    @Test
+    @DisplayName("비관적 락 조회: gid로 찾고 엔티티에 PESSIMISTIC_WRITE 락이 걸린다(일반 findById는 락 없음)")
+    void findByIdOnPessimisticLock_locksEntity() {
+        Long lockedId = save(0, NOW, NOW.plusHours(1));
+        Long plainId = save(0, NOW, NOW.plusHours(1));
+        entityManager.flush();
+        entityManager.clear();
+
+        GroupBuying locked = groupBuyingRepository.findByIdOnPessimisticLock(lockedId).orElseThrow();
+        GroupBuying plain = groupBuyingRepository.findById(plainId).orElseThrow();
+
+        assertThat(locked.getGid()).isEqualTo(lockedId);
+        assertThat(entityManager.getLockMode(locked)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
+        assertThat(entityManager.getLockMode(plain)).isEqualTo(LockModeType.NONE);
+    }
+
+    @Test
+    @DisplayName("비관적 락 조회: 없는 gid는 빈 Optional")
+    void findByIdOnPessimisticLock_notFound_returnsEmpty() {
+        assertThat(groupBuyingRepository.findByIdOnPessimisticLock(987654321L)).isEmpty();
     }
 }

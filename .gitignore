@@ -26,3 +26,6 @@ Desktop.ini
 /scratch/
 
 .env
+
+# repomix로 만든 코드 지도(생성 파일, 코드가 바뀌면 낡음). 생성 방법은 brain/current_state.md
+PROJECT_MAP.md

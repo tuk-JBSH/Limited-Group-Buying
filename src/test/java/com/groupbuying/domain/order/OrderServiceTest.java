@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -37,7 +38,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 // 서비스는 LocalDateTime.now()를 직접 쓰므로, 공동구매의 기간을 "지금" 기준 상대 시각으로 만든다.
@@ -55,6 +59,8 @@ class OrderServiceTest {
     private GroupBuyingRepository groupBuyingRepository;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private ExpiredOrderCanceller expiredOrderCanceller;
     @InjectMocks
     private OrderService orderService;
 
@@ -84,7 +90,7 @@ class OrderServiceTest {
 
     private void givenUserAndGroupBuying(GroupBuying groupBuying) {
         given(userRepository.findById(UID)).willReturn(Optional.of(user));
-        given(groupBuyingRepository.findById(GID)).willReturn(Optional.of(groupBuying));
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(groupBuying));
     }
 
     @Test
@@ -182,7 +188,7 @@ class OrderServiceTest {
     @DisplayName("공동구매가 없으면 RESOURCE_NOT_FOUND")
     void createOrder_groupBuyingNotFound() {
         given(userRepository.findById(UID)).willReturn(Optional.of(user));
-        given(groupBuyingRepository.findById(GID)).willReturn(Optional.empty());
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
         verify(orderRepository, never()).save(any());
@@ -383,7 +389,8 @@ class OrderServiceTest {
     @DisplayName("cancelOrder: 본인 주문이면 CANCELLED가 되고 재고가 주문 수량만큼 복구된다")
     void cancelOrder_owner_cancelsAndRestoresStock() {
         Order order = orderOf(UID, 10, OrderStatus.ORDER_CREATED);
-        given(orderRepository.findByOid(10L)).willReturn(Optional.of(order));
+        given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(order.getGroupBuying()));
 
         OrderCancelResponse result = orderService.cancelOrder(UID, 10L);
 
@@ -393,36 +400,112 @@ class OrderServiceTest {
     }
 
     @Test
+    @DisplayName("cancelOrder: 주문 행을 먼저, 공동구매 행을 그 다음에 잠그고(주문 → 공동구매), 잠금 없는 findByOid는 쓰지 않는다")
+    void cancelOrder_locksOrderThenGroupBuying() {
+        Order order = orderOf(UID, 10, OrderStatus.ORDER_CREATED);
+        given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(order.getGroupBuying()));
+
+        orderService.cancelOrder(UID, 10L);
+
+        InOrder inOrder = inOrder(orderRepository, groupBuyingRepository);
+        inOrder.verify(orderRepository).findByOidOnPessimisticLock(10L);
+        inOrder.verify(groupBuyingRepository).findByIdOnPessimisticLock(GID);
+        verify(orderRepository, never()).findByOid(any());
+    }
+
+    @Test
+    @DisplayName("cancelOrder: 재고 복구는 잠금 조회가 돌려준 공동구매 객체에 한다")
+    void cancelOrder_releasesStockOnLockedGroupBuying() {
+        Order order = orderOf(UID, 10, OrderStatus.ORDER_CREATED);
+        GroupBuying locked = groupBuying(100, 10, LocalDateTime.now().minusHours(1), LocalDateTime.now().plusHours(1));
+        given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(locked));
+
+        orderService.cancelOrder(UID, 10L);
+
+        assertThat(locked.getQtySold()).isEqualTo(9);
+        assertThat(order.getGroupBuying().getQtySold()).isEqualTo(10);   // 잠그지 않고 읽은 낡은 객체는 건드리지 않는다
+    }
+
+    @Test
     @DisplayName("cancelOrder: 이미 처리된 주문이면 ALREADY_PROCESSED_ORDER이고 재고는 복구되지 않는다 (순서 검증)")
     void cancelOrder_alreadyProcessed_throwsAndStockUntouched() {
         Order cancelled = orderOf(UID, 10, OrderStatus.CANCELLED);
         Order paid = orderOf(UID, 10, OrderStatus.PAYMENT_COMPLETED);
-        given(orderRepository.findByOid(10L)).willReturn(Optional.of(cancelled), Optional.of(paid));
+        given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(cancelled), Optional.of(paid));
 
         assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
         assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         assertThat(cancelled.getGroupBuying().getQtySold()).isEqualTo(10);
         assertThat(paid.getGroupBuying().getQtySold()).isEqualTo(10);
+        verify(groupBuyingRepository, never()).findByIdOnPessimisticLock(any());   // 거절할 주문은 공동구매를 잠그지 않는다
     }
 
     @Test
     @DisplayName("cancelOrder: 다른 사용자의 주문이면 FORBIDDEN_ACCESS이고 상태·재고는 그대로다")
     void cancelOrder_otherUser_throwsForbiddenAndUnchanged() {
         Order order = orderOf(999L, 10, OrderStatus.ORDER_CREATED);
-        given(orderRepository.findByOid(10L)).willReturn(Optional.of(order));
+        given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
 
         assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
         assertThat(order.getGroupBuying().getQtySold()).isEqualTo(10);
+        verify(groupBuyingRepository, never()).findByIdOnPessimisticLock(any());
     }
 
     @Test
     @DisplayName("cancelOrder: 없는 주문이면 RESOURCE_NOT_FOUND")
     void cancelOrder_notFound_throws() {
-        given(orderRepository.findByOid(10L)).willReturn(Optional.empty());
+        given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
+        verify(groupBuyingRepository, never()).findByIdOnPessimisticLock(any());
+    }
+
+    // ---- cancelExpiredOrders (id 목록 조회 + 건별 취소) ----
+
+    @Test
+    @DisplayName("cancelExpiredOrders: ORDER_CREATED이고 만료된 주문의 id를 조회해 건별로 취소하고, 취소한 건수만 센다")
+    void cancelExpiredOrders_countsOnlyCancelled() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
+        given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(List.of(1L, 2L, 3L));
+        given(expiredOrderCanceller.cancelIfExpired(1L, now)).willReturn(true);
+        given(expiredOrderCanceller.cancelIfExpired(2L, now)).willReturn(false);   // 그 사이 다른 쪽이 먼저 처리함
+        given(expiredOrderCanceller.cancelIfExpired(3L, now)).willReturn(true);
+
+        int count = orderService.cancelExpiredOrders(now);
+
+        assertThat(count).isEqualTo(2);
+        verify(expiredOrderCanceller).cancelIfExpired(1L, now);
+        verify(expiredOrderCanceller).cancelIfExpired(2L, now);
+        verify(expiredOrderCanceller).cancelIfExpired(3L, now);
+    }
+
+    @Test
+    @DisplayName("cancelExpiredOrders: 한 건이 예외를 던져도 나머지는 계속 처리하고, 실패한 건은 건수에서 뺀다")
+    void cancelExpiredOrders_continuesAfterFailure() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
+        given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(List.of(1L, 2L, 3L));
+        given(expiredOrderCanceller.cancelIfExpired(1L, now)).willReturn(true);
+        given(expiredOrderCanceller.cancelIfExpired(2L, now)).willThrow(new IllegalStateException("재고 복구 실패"));
+        given(expiredOrderCanceller.cancelIfExpired(3L, now)).willReturn(true);
+
+        int count = orderService.cancelExpiredOrders(now);
+
+        assertThat(count).isEqualTo(2);
+        verify(expiredOrderCanceller).cancelIfExpired(3L, now);   // 실패한 건 뒤의 주문도 처리됨
+    }
+
+    @Test
+    @DisplayName("cancelExpiredOrders: 만료된 주문이 없으면 0이고 건별 취소를 호출하지 않는다")
+    void cancelExpiredOrders_empty() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
+        given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(List.of());
+
+        assertThat(orderService.cancelExpiredOrders(now)).isZero();
+        verify(expiredOrderCanceller, never()).cancelIfExpired(anyLong(), any());
     }
 }

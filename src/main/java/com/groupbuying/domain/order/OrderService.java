@@ -29,6 +29,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final GroupBuyingRepository groupBuyingRepository;
     private final UserRepository userRepository;
+    private final ExpiredOrderCanceller expiredOrderCanceller;
     private static final List<OrderStatus> ACTIVE_STATUSES =
             List.of(OrderStatus.ORDER_CREATED, OrderStatus.PAYMENT_COMPLETED);
 
@@ -39,7 +40,7 @@ public class OrderService {
         LocalDateTime now = LocalDateTime.now();
         User user = userRepository.findById(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         Long gid = orderCreateRequest.getGid();
-        GroupBuying groupBuying = groupBuyingRepository.findById(gid)
+        GroupBuying groupBuying = groupBuyingRepository.findByIdOnPessimisticLock(gid)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Optional<Order> active = orderRepository.findActiveOrder(uid, gid, ACTIVE_STATUSES);
 
@@ -91,26 +92,32 @@ public class OrderService {
 
     @Transactional
     public OrderCancelResponse cancelOrder(Long uid, Long oid) {
-        Order order = orderRepository.findByOid(oid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Order order = orderRepository.findByOidOnPessimisticLock(oid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (!order.getUser().getUid().equals(uid)) {
             throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         }
 
         LocalDateTime now = LocalDateTime.now();
         order.cancelOrder(now);
-        order.getGroupBuying().releaseStock(order.getQty());
+        GroupBuying gb = groupBuyingRepository.findByIdOnPessimisticLock(order.getGroupBuying().getGid())
+                .orElseThrow(()-> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        gb.releaseStock(order.getQty());
 
         return OrderCancelResponse.from(order);
     }
 
-    @Transactional
     public int cancelExpiredOrders(LocalDateTime now){
-        List<Order> expiredOrders = orderRepository.findExpiredOrders(OrderStatus.ORDER_CREATED, now);
-        for (Order order : expiredOrders) {
-            order.cancelOrder(now);
-            order.getGroupBuying().releaseStock(order.getQty());
+        List<Long> expiredOrdersOid = orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now);
+        int cnt = 0;
+        for (Long oid : expiredOrdersOid) {
+            try{
+                boolean isCancelled = expiredOrderCanceller.cancelIfExpired(oid, now);
+                if(isCancelled) cnt++;
+            } catch (RuntimeException e) {
+                log.error("만료 주문 취소 실패 : oid = {}", oid, e);
+            }
         }
 
-        return expiredOrders.size();
+        return cnt;
     }
 }

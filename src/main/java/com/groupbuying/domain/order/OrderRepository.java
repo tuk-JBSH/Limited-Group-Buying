@@ -1,8 +1,10 @@
 package com.groupbuying.domain.order;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -39,9 +41,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             """)
     Optional<Order> findByOid(@Param("oid") Long oid);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-            SELECT o FROM Order o JOIN FETCH o.groupBuying gb WHERE o.orderStatus = :orderStatus 
+            SELECT o FROM Order o WHERE o.oid = :oid
+            """)
+    Optional<Order> findByOidOnPessimisticLock(@Param("oid") Long oid);
+
+    @Query("""
+            SELECT o.oid FROM Order o WHERE o.orderStatus = :orderStatus
                         and o.expiresAt <= :now
             """)
-    List<Order> findExpiredOrders(@Param("orderStatus") OrderStatus orderStatus, @Param("now") LocalDateTime now);
+    List<Long> findOidInExpiredOrders(@Param("orderStatus") OrderStatus orderStatus, @Param("now") LocalDateTime now);
 }

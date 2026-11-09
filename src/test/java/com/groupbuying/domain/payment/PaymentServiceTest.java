@@ -4,6 +4,7 @@ import com.groupbuying.common.exception.BusinessException;
 import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.common.exception.PgServiceUnavailableException;
 import com.groupbuying.domain.groupbuying.GroupBuying;
+import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.domain.order.Order;
 import com.groupbuying.domain.order.OrderRepository;
 import com.groupbuying.domain.order.OrderStatus;
@@ -37,6 +38,7 @@ class PaymentServiceTest {
 
     private static final Long UID = 1L;
     private static final Long OID = 10001L;
+    private static final Long GID = 3L;
     private static final Long TXID = 9876543210123L;
 
     @Mock
@@ -45,6 +47,8 @@ class PaymentServiceTest {
     private PaymentRepository paymentRepository;
     @Mock
     private OrderRepository orderRepository;
+    @Mock
+    private GroupBuyingRepository groupBuyingRepository;
     @InjectMocks
     private PaymentService paymentService;
 
@@ -55,6 +59,7 @@ class PaymentServiceTest {
         ReflectionTestUtils.setField(owner, "uid", ownerUid);
         groupBuying = GroupBuying.builder().round(1).qtyLimited(100).priceGroupbuying(99000).discountRate(34.0)
                 .startAt(LocalDateTime.now().minusDays(1)).endAt(LocalDateTime.now().plusDays(1)).build();
+        ReflectionTestUtils.setField(groupBuying, "gid", GID);
         ReflectionTestUtils.setField(groupBuying, "qtySold", 10);
         Order order = Order.builder().groupBuying(groupBuying).user(owner).deliveryAddress("서울")
                 .qty(1).unitPrice(99000).totalAmount(99000).createdAt(createdAt).build();
@@ -72,7 +77,7 @@ class PaymentServiceTest {
     }
 
     private void givenOrder(Order order) {
-        given(orderRepository.findByOid(OID)).willReturn(Optional.of(order));
+        given(orderRepository.findByOidOnPessimisticLock(OID)).willReturn(Optional.of(order));
         given(paymentRepository.findByOrderOidAndStatus(OID, PaymentStatus.SUCCESS)).willReturn(Optional.empty());
     }
 
@@ -122,6 +127,7 @@ class PaymentServiceTest {
     void pgFailure_compensatesAndRethrows() {
         Order order = aliveOrder();
         givenOrder(order);
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(groupBuying));
         given(paymentRepository.save(any(Payment.class))).willAnswer(inv -> inv.getArgument(0));
         given(paymentGateway.approvePayment(any(), org.mockito.ArgumentMatchers.anyInt()))
                 .willThrow(new PgServiceUnavailableException());
@@ -142,7 +148,7 @@ class PaymentServiceTest {
     @DisplayName("이미 SUCCESS 결제가 있으면 PG를 호출하지 않고 기존 결제를 created=false로 반환한다 (주문 상태 검사보다 먼저)")
     void existingSuccess_returnsExistingWithoutGateway() {
         Order paidOrder = order(UID, OrderStatus.PAYMENT_COMPLETED, LocalDateTime.now().minusHours(2));
-        given(orderRepository.findByOid(OID)).willReturn(Optional.of(paidOrder));
+        given(orderRepository.findByOidOnPessimisticLock(OID)).willReturn(Optional.of(paidOrder));
         Payment existing = Payment.builder().order(paidOrder).amount(99000).pgProvider(PgProvider.CACAO_PAY)
                 .requestedAt(LocalDateTime.now().minusHours(1)).build();
         existing.approve(TXID, LocalDateTime.now().minusHours(1));
@@ -160,10 +166,10 @@ class PaymentServiceTest {
     @Test
     @DisplayName("없는 주문은 RESOURCE_NOT_FOUND, 타인 주문은 FORBIDDEN_ACCESS (저장·PG 호출 없음)")
     void notFound_and_otherUser() {
-        given(orderRepository.findByOid(OID)).willReturn(Optional.empty());
+        given(orderRepository.findByOidOnPessimisticLock(OID)).willReturn(Optional.empty());
         assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
 
-        given(orderRepository.findByOid(OID)).willReturn(Optional.of(order(999L, OrderStatus.ORDER_CREATED, LocalDateTime.now())));
+        given(orderRepository.findByOidOnPessimisticLock(OID)).willReturn(Optional.of(order(999L, OrderStatus.ORDER_CREATED, LocalDateTime.now())));
         assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
 
         verify(paymentRepository, never()).save(any());
@@ -216,5 +222,57 @@ class PaymentServiceTest {
         givenOrder(order(UID, OrderStatus.ORDER_CREATED, LocalDateTime.now().minusMinutes(6)));
 
         assertThatThrownBy(() -> paymentService.requestPayment(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ORDER_EXPIRED);
+    }
+
+    @Test
+    @DisplayName("잠금: 첫 조회는 주문 잠금 조회이고, 잠금 없는 findByOid는 쓰지 않는다")
+    void locksOrderFirst() {
+        givenOrder(aliveOrder());
+        givenSave();
+        given(paymentGateway.approvePayment(any(), org.mockito.ArgumentMatchers.anyInt())).willReturn(TXID);
+
+        paymentService.requestPayment(UID, request(99000));
+
+        verify(orderRepository).findByOidOnPessimisticLock(OID);
+        verify(orderRepository, never()).findByOid(any());
+    }
+
+    @Test
+    @DisplayName("PG 실패 보상: 주문 → 공동구매 순서로 잠그고, 재고는 잠금 조회가 돌려준 공동구매 객체에 복구한다")
+    void pgFailure_locksOrderThenGroupBuying_andReleasesOnLockedEntity() {
+        Order order = aliveOrder();
+        givenOrder(order);
+        GroupBuying locked = GroupBuying.builder().round(1).qtyLimited(100).priceGroupbuying(99000).discountRate(34.0)
+                .startAt(LocalDateTime.now().minusDays(1)).endAt(LocalDateTime.now().plusDays(1)).build();
+        ReflectionTestUtils.setField(locked, "gid", GID);
+        ReflectionTestUtils.setField(locked, "qtySold", 10);
+        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(locked));
+        givenSave();
+        given(paymentGateway.approvePayment(any(), org.mockito.ArgumentMatchers.anyInt()))
+                .willThrow(new PgServiceUnavailableException());
+
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000)))
+                .isInstanceOf(PgServiceUnavailableException.class);
+
+        InOrder inOrder = inOrder(orderRepository, groupBuyingRepository);
+        inOrder.verify(orderRepository).findByOidOnPessimisticLock(OID);
+        inOrder.verify(groupBuyingRepository).findByIdOnPessimisticLock(GID);
+        assertThat(locked.getQtySold()).isEqualTo(9);
+        assertThat(groupBuying.getQtySold()).isEqualTo(10);   // 잠그지 않고 읽은 객체는 건드리지 않는다
+    }
+
+    @Test
+    @DisplayName("PG 성공이거나 검증에서 거절되면 공동구매를 잠그지 않는다 (재고를 바꾸지 않으므로)")
+    void groupBuyingNotLocked_unlessCompensating() {
+        givenOrder(aliveOrder());
+        givenSave();
+        given(paymentGateway.approvePayment(any(), org.mockito.ArgumentMatchers.anyInt())).willReturn(TXID);
+        paymentService.requestPayment(UID, request(99000));
+
+        given(orderRepository.findByOidOnPessimisticLock(OID)).willReturn(Optional.of(order(UID, OrderStatus.CANCELLED, LocalDateTime.now())));
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000)))
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
+
+        verify(groupBuyingRepository, never()).findByIdOnPessimisticLock(any());
     }
 }

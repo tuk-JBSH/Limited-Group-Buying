@@ -148,7 +148,7 @@
 ### S6. Order — 주문 생성 happy path (락/동시성 제외)
 - [x] (PR #7, 2026-11-02) `Order` + `OrderStatus`, `POST /api/v1/orders`, 재고 선차감(`reserveStock`/`releaseStock`), 1인당 1개, 진행 중 주문 반환(200)
 - [ ] 조회: 내 주문 목록 §4.2, 상세 §4.4(본인만). **§4.3 관리자 조회는 `ADMIN` 역할 도입 시 구현 예정**(현재 범위 아님, 2026-11-02 결정) / 목록 `createdAt` 내림차순·size 기본 20·최대 100 / 타인 주문 상세는 403 `FORBIDDEN_ACCESS`
-- [ ] S6-c 취소·만료 (브랜치 `feature/s6-order-cancel`, 결정 2026-11-03): `orders.cancelled_at` 컬럼 추가(Flyway `V2__add_orders_cancelled_at.sql`, NULL 허용) / 취소 API `POST /api/v1/orders/{oid}/cancel`: 본인 주문만, `ORDER_CREATED`만 가능, 그 외는 409 `ALREADY_PROCESSED_ORDER`, 취소 + 재고 복구(`releaseStock`)는 한 트랜잭션 / 만료는 `@Scheduled` 배치(가정값 1분 간격)가 `ORDER_CREATED`이고 `expires_at`이 지난 주문을 같은 규칙으로 취소 / 동시 취소·만료의 이중 복구는 상태 확인으로만 막고 락은 S8
+- [x] S6-c 취소·만료 (브랜치 `feature/s6-order-cancel`, 결정 2026-11-03): `orders.cancelled_at` 컬럼 추가(Flyway `V2__add_orders_cancelled_at.sql`, NULL 허용) / 취소 API `POST /api/v1/orders/{oid}/cancel`: 본인 주문만, `ORDER_CREATED`만 가능, 그 외는 409 `ALREADY_PROCESSED_ORDER`, 취소 + 재고 복구(`releaseStock`)는 한 트랜잭션 / 만료는 `@Scheduled` 배치(가정값 1분 간격)가 `ORDER_CREATED`이고 `expires_at`이 지난 주문을 같은 규칙으로 취소 / 동시 취소·만료의 이중 복구는 상태 확인으로만 막고 락은 S8
   - [x] S6-c-1: `V2__add_orders_cancelled_at.sql`, `Order.cancelOrder(now)` 도메인 메서드 + 테스트
   - [x] S6-c-2: 취소 API(서비스·컨트롤러) + 테스트
   - [x] S6-c-3: 만료 배치(`OrderExpirationScheduler` `@Scheduled(fixedDelay)` + `OrderService.cancelExpiredOrders(now)`), 설정 `order.expiration.enabled`/`interval-ms`(테스트는 끔) + 테스트
@@ -160,17 +160,31 @@
   - [x] S7-b: `PaymentGateway` + 가짜 구현, `PaymentService.requestPayment`(확인 순서, 성공·실패 보상), 결제 승인 API + 테스트
   - [x] S7-c: 결제 조회 API(본인만) + 테스트
   - (알려진 한계, S8에서 관측·해결) 같은 주문 동시 결제 요청 시 이중 승인·`Optional` 단건 조회 예외 위험 / 결제와 만료 배치·사용자 취소의 경합 / PG 호출이 DB 트랜잭션 안에서 일어나 커넥션을 점유 / 결제 만료 경계(`now == expiresAt`)는 서비스가 실제 시계를 써서 정각 테스트 불가
+  - (완료, 2026-11-09) PR #12로 S7 전체 병합(테스트 296개). CI가 외부 서버 문제(Gradle 배포판 타임아웃·504, Maven Central 429)로 재실행됐고, `gradle-wrapper.properties`의 `networkTimeout`을 10초에서 60초로 올림
 
+### 공통 리팩터링 (완료, 2026-11-09, PR #13)
+- 에러별 예외 클래스 15개를 제거하고 **`throw new BusinessException(ErrorCode.X)`로 통일**한다. 새 에러는 `ErrorCode`에 값만 추가한다(클래스를 만들지 않는다). `orElseThrow(() -> new BusinessException(ErrorCode.X))`처럼 람다로 쓴다. 테스트는 `.isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.X)`로 검증한다
+- 예외: **`PgServiceUnavailableException`은 유지**한다. `@Transactional(noRollbackFor = ...)`는 예외 클래스로만 지정할 수 있고 `catch`도 클래스로 구분하므로, 처리 방식이 다른 예외만 클래스로 둔다(`noRollbackFor`를 `BusinessException`으로 넓히면 모든 비즈니스 예외가 롤백되지 않아 안 됨). PG 호출을 트랜잭션 밖으로 빼는 구조 개선(`REQUIRES_NEW` 등)은 S8에서 검토
+- 컨트롤러는 모두 `ResponseEntity.status(상태).body(ApiResponse.ok(...))`로 통일(201/200 분기는 `HttpStatus status = ... ? CREATED : OK`)
+- (보류) `BaseEntity`: 시각을 엔티티 안에서 `now()`로 만들지 않고 인자로 받는 규칙 때문에 이득이 작아 S8 이후 재검토
+- (프로젝트 마지막 커밋) 서식만 바뀐 `GroupBuying.java`·`GroupBuyingResponse.java` 변경은 `git stash`(`final-chore-format`)에 보관 중. 마지막에 `chore: doc/code format`으로 커밋
 ### S8. 동시성 트러블슈팅 (기존 Phase 3 STEP 1~3 계획 재사용)
-- [ ] 락 없이 100 스레드 동시 주문 테스트 → 오버셀 직접 관측
-- [ ] `@Lock(PESSIMISTIC_WRITE)` 도입 후 재검증, k6 1,000~2,000건 부하, HikariCP 병목 관측
+- [x] 락 없이 100 스레드 동시 주문 테스트 → 오버셀 직접 관측 (2026-11-09: 재고 10에 주문 20~21건·`qtySold` 8~10·교착 79~80건, `OrderConcurrencyTest`, 기록: `docs/troubleshooting/level_1.md` Case 1)
+- 측정값은 `docs/metrics.md`에 실측만 기록한다(예측·추정 금지, 전/후는 같은 조건)
+- [ ] (S7에서 이월) 같은 주문의 동시 결제 요청(이중 승인, `Optional` 단건 조회 예외), 결제와 만료 배치·사용자 취소의 경합, PG 호출이 DB 트랜잭션 안에서 커넥션을 점유하는 문제를 재현하고 해결(PG 호출을 트랜잭션 밖으로 분리하는 구조 포함)
+- [ ] `@Lock(PESSIMISTIC_WRITE)` 도입 후 재검증, k6 1,000~2,000건 부하, HikariCP 병목 관측 (2026-11-09 진행: 주문 생성에 `PESSIMISTIC_WRITE` 적용·재검증 완료 — 재고 10/100명에서 주문 10·`qtySold` 10·교착 0, 6회. 2026-11-09 추가: 사용자 취소·만료 배치까지 잠금 적용(주문 → 공동구매 순서, 만료 배치는 건별 트랜잭션, 대가로 500건 처리 약 12배 느려짐). 2026-11-09 추가: 결제·PG 보상 경로까지 잠금 적용(같은 주문 동시 결제 PG 호출 10~19번에서 1번으로, 결제와 취소 모순 5~8건에서 0건). 남음: PG 호출을 트랜잭션 밖으로 분리, 배치 처리량 개선 측정, k6, HikariCP)
 - [ ] 원자적 쿼리 / Redis 분산락 비교 후 리포트 작성 (`docs/troubleshooting/level_1.md`)
-- [ ] (2026-11-02 기록) 목록 API 성능 측정 후 페이징 방식 결정: 대량 데이터(수십만~수백만 건)로 offset 페이징(깊은 페이지 `OFFSET`, `COUNT(*)` 비용, 실행 계획)을 k6로 측정 → 근거가 있으면 커서 방식(`(created_at, oid)` 기준)으로 전환하고 전/후 비교. 커서 전환은 응답의 `pageNumber`/`totalElements`가 사라져 API 명세·openapi·공동구매 목록(S5)까지 바뀌므로 S7 이후 별도 작업으로 한다. 필요한 인덱스는 Flyway `V2__...sql`로 추가. QueryDSL은 커서·동적 필터 조합이 필요해질 때 Boot 4(Hibernate 7) 호환성을 먼저 확인하고 도입 여부 결정(현재는 JPQL `@Query`로 충분)
+- [ ] (2026-11-02 기록) 목록 API 성능 측정 후 페이징 방식 결정: 대량 데이터(수십만~수백만 건)로 offset 페이징(깊은 페이지 `OFFSET`, `COUNT(*)` 비용, 실행 계획)을 k6로 측정 → 근거가 있으면 커서 방식(`(created_at, oid)` 기준)으로 전환하고 전/후 비교. 커서 전환은 응답의 `pageNumber`/`totalElements`가 사라져 API 명세·openapi·공동구매 목록(S5)까지 바뀌므로 S7 이후 별도 작업으로 한다. 필요한 인덱스는 Flyway `V4__...sql`로 추가(`V1`~`V3`은 사용 중). QueryDSL은 커서·동적 필터 조합이 필요해질 때 Boot 4(Hibernate 7) 호환성을 먼저 확인하고 도입 여부 결정(현재는 JPQL `@Query`로 충분)
+
+### 개발 도구 메모: 코드 지도 (repomix)
+- 생성 명령: `npx repomix --include "src/main/**" -o PROJECT_MAP.md` (생성 파일이라 `.gitignore`에 있고 커밋하지 않는다. 코드가 바뀌면 낡으므로 필요할 때 다시 만든다)
+- `--compress`는 쓰지 않는다: 함수 본문과 함께 **어노테이션이 모두 사라져** 엔드포인트 경로(`@PostMapping`/`@GetMapping`), 트랜잭션 규칙(`noRollbackFor`), `@Query`를 지도에서 알 수 없다(2026-11-09 측정: 원본 27,618 토큰, 압축 18,208 토큰, 약 34% 감소, 어노테이션 보존 0)
+- `src/main` 전체가 약 2.8만 토큰이라 이 규모에서는 토큰 절감 효과가 작다. 문서(`docs/`, `brain/`)까지 넣으면 지도가 오히려 커지므로 코드만 `--include`로 좁힌다
 
 ---
 
 ## ⚠️ Known Issues / Risk Items
-- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① §1.4는 결제 승인을 `201`로 정의하나 §5.1 응답은 `200 OK` ② ID/필드 표기 혼재(`paymentId` vs `oid`, 결제 요청 `pgProvider` vs 응답 `pg`) ③ (해결됨, 2026-10-27: 서버가 계산해 저장) `discountRate`는 기본가·할인가로 계산 가능한 파생값 ④ (해결됨, 2026-11-01: S6은 진행 중 주문이 있으면 기존 주문을 200으로 반환, 동시 요청 보호는 S8) ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
+- **(미결 문서 이슈, 해당 슬라이스 전에 결정):** ① (해결됨, 2026-11-04: 새 결제 `201`·이미 성공한 결제 `200`, §5.1 반영) ② (해결됨, 2026-11-04: 요청·응답 모두 `pgProvider`로 통일) ID/필드 표기 혼재(`paymentId` vs `oid`) ③ (해결됨, 2026-10-27: 서버가 계산해 저장) `discountRate`는 기본가·할인가로 계산 가능한 파생값 ④ (해결됨, 2026-11-01: S6은 진행 중 주문이 있으면 기존 주문을 200으로 반환, 동시 요청 보호는 S8) ⑤ 비밀번호 등급(`WEAK`/`RECOMMENDED`)을 응답에 노출할지 여부 ⑥ 명세 §2.1의 `email` 100자·`name` 50자 상한, §2.4의 `address` 255자 상한은 가정값
 - **(해결됨, 2026-11-01, PR #6) 통합 테스트 DB:** H2에서 MySQL 8.0 Testcontainers로 전환(`MySqlTestContainerConfig`, `@ServiceConnection`, H2 의존성 제거). 로컬 테스트에는 Docker 실행이 필요하다. 락·격리 수준·제약 동작이 H2와 달라서 전환했다. CI(GitHub Actions 리눅스 러너)는 Docker를 제공하므로 워크플로는 거의 그대로 유지된다.
 - **(해결됨, 2026-11-02) 스키마 관리 Flyway 전환:** `ddl-auto: update` 대신 `src/main/resources/db/migration/V*.sql`을 순서대로 적용한다(`V1__init_schema.sql` = S6-a까지의 엔티티와 같은 스냅샷, 제약 이름은 읽을 수 있게 정리). Hibernate는 `ddl-auto: validate`(운영·테스트 모두)로 엔티티와 테이블이 다르면 기동 시 실패한다. 적용된 마이그레이션 파일을 고치면 체크섬 불일치로 앱이 기동하지 않으므로 **한 번 적용된 V 파일은 절대 수정하지 말고 새 번호 파일을 추가한다**(예: S8의 `orders` 인덱스는 `V2__...sql`). 엔티티를 바꾸면 같은 PR에 마이그레이션 파일을 함께 넣는다.
   - 한계: `validate`는 누락된 테이블·컬럼은 잡지만 `INT`↔`BIGINT`, `ENUM`↔`VARCHAR` 같은 호환 타입 차이는 통과시킨다(변이 확인으로 확인함). V1은 Hibernate가 MySQL에 만든 DDL과 대조해 작성했다.
