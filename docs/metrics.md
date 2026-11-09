@@ -18,6 +18,10 @@
 | 락 없는 동시 주문: 교착으로 실패한 요청 | **측정함 (기준값)** | 80, 80, 80, 79건 / 100건 | 위와 같음 | 위와 같음 |
 | `PESSIMISTIC_WRITE` 적용 후 저장된 주문 수 / `qtySold` / 교착 | **측정함** | 10 / 10 / 0건 (6회 모두, 오버셀 20~21건에서 0건) | 위와 같은 조건, `OrderConcurrencyTest` | [level_1.md](troubleshooting/level_1.md) |
 | `PESSIMISTIC_WRITE` 적용 후 테스트 케이스 시간 | **측정함** | 2.3~5.0초 (준비 포함, 순수 처리량 아님) | 위와 같음 | 위와 같음 |
+| 해제 경로(취소끼리) 10건 동시 취소 후 `qtySold` (기대 0) | **측정함 (기준값)** | 9 (5회 모두) | 재고 10, 주문 10건, `StockReleaseConcurrencyTest` B | [level_1.md Case 2](troubleshooting/level_1.md) |
+| 해제 경로 + 생성 동시: 살아있는 주문 대비 `qtySold` | **측정함 (기준값)** | 주문 1~4건 / `qtySold` 10 (5회 모두, 재고 누수 6~9) | 취소 10 + 생성 10, 시나리오 A | 위와 같음 |
+| 같은 주문의 이중 처리(사용자 취소 + 만료 배치) | **측정함 (기준값)** | 5회 모두 10번 처리 (기대 1) | 만료된 주문 1건, 취소 10 + 배치 10, 시나리오 C | 위와 같음 |
+| 해제 경로 잠금 적용 후 위 3개 | 측정 전 | | 같은 조건 | |
 | 락 방식별 처리량·p95 | 측정 전 | | k6 | |
 | 조회 API 쿼리 수: 주문 상세 | **측정함 (현재값)** | 1회 | `join fetch`, 요청 1건, Hibernate 통계(`getPrepareStatementCount`) | `OrderDetailControllerTest#detail_singleQuery` |
 | 조회 API 쿼리 수: 결제 상세 | **측정함 (현재값)** | 1회 | 위와 같음 | `PaymentDetailControllerTest#detail_singleQuery` |
