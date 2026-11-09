@@ -1,6 +1,7 @@
 package com.groupbuying.domain.user;
 
-import com.groupbuying.common.exception.InvalidCredentialsException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.user.dto.LoginRequest;
 import com.groupbuying.domain.user.dto.LoginResponse;
 import com.groupbuying.global.security.JwtProperties;
@@ -20,12 +21,12 @@ public class AuthService {
 
     private User getUserByEmail(String email) {
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new InvalidCredentialsException());
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
     }
 
     private void matchPassword(String raw, String hash) {
         if (!passwordEncoder.matches(raw, hash)) {
-            throw new InvalidCredentialsException();
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
     }
 

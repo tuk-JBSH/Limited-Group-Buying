@@ -1,6 +1,7 @@
 package com.groupbuying.domain.user;
 
-import com.groupbuying.common.exception.InvalidCredentialsException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.user.dto.LoginRequest;
 import com.groupbuying.domain.user.dto.LoginResponse;
 import com.groupbuying.global.security.JwtProperties;
@@ -66,14 +67,14 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("없는 이메일이면 InvalidCredentialsException이 발생하고 토큰은 만들지 않는다")
+    @DisplayName("없는 이메일이면 INVALID_CREDENTIALS이 발생하고 토큰은 만들지 않는다")
     void login_unknownEmail_throwsException() {
         // given
         given(userRepository.findByEmail("none@abc.com")).willReturn(Optional.empty());
 
         // when & then
         assertThatThrownBy(() -> authService.login(request("none@abc.com", "password1")))
-                .isInstanceOf(InvalidCredentialsException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_CREDENTIALS);
         verify(jwtTokenProvider, never()).createToken(any(), any());
     }
 
@@ -86,7 +87,7 @@ class AuthServiceTest {
 
         // when & then
         assertThatThrownBy(() -> authService.login(request("a@abc.com", "wrong-pass1")))
-                .isInstanceOf(InvalidCredentialsException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_CREDENTIALS);
         verify(jwtTokenProvider, never()).createToken(any(), any());
     }
 

@@ -1,7 +1,7 @@
 package com.groupbuying.domain.product;
 
-import com.groupbuying.common.exception.ForbiddenException;
-import com.groupbuying.common.exception.UnauthorizedException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.product.dto.ProductCreateRequest;
 import com.groupbuying.domain.product.dto.ProductResponse;
 import com.groupbuying.domain.seller.Seller;
@@ -21,8 +21,8 @@ public class ProductService {
 
     @Transactional
     public ProductResponse createProduct(Long uid, ProductCreateRequest productCreateRequest) {
-        userRepository.findById(uid).orElseThrow(UnauthorizedException::new);
-        Seller seller = sellerRepository.findByUserUid(uid).orElseThrow(ForbiddenException::new);
+        userRepository.findById(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        Seller seller = sellerRepository.findByUserUid(uid).orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN_ACCESS));
 
         String name = productCreateRequest.getName();
         ProductCategory category = productCreateRequest.getCategory();

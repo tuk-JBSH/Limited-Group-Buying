@@ -1,13 +1,7 @@
 package com.groupbuying.domain.order;
 
-import com.groupbuying.common.exception.AlreadyProcessedOrderException;
-import com.groupbuying.common.exception.ExceededMaxQuantityException;
-import com.groupbuying.common.exception.ForbiddenException;
-import com.groupbuying.common.exception.InvalidInputException;
-import com.groupbuying.common.exception.InvalidPeriodException;
-import com.groupbuying.common.exception.OutOfStockException;
-import com.groupbuying.common.exception.ResourceNotFoundException;
-import com.groupbuying.common.exception.UnauthorizedException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.common.response.PageResponse;
@@ -176,69 +170,69 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("사용자가 없으면 UnauthorizedException")
+    @DisplayName("사용자가 없으면 UNAUTHORIZED")
     void createOrder_userNotFound() {
         given(userRepository.findById(UID)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(UnauthorizedException.class);
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.UNAUTHORIZED);
         verify(orderRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("공동구매가 없으면 ResourceNotFoundException")
+    @DisplayName("공동구매가 없으면 RESOURCE_NOT_FOUND")
     void createOrder_groupBuyingNotFound() {
         given(userRepository.findById(UID)).willReturn(Optional.of(user));
         given(groupBuyingRepository.findById(GID)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
         verify(orderRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("오픈 전(UPCOMING)이면 InvalidPeriodException, 재고·저장 변화 없음")
+    @DisplayName("오픈 전(UPCOMING)이면 INVALID_PERIOD, 재고·저장 변화 없음")
     void createOrder_upcoming_throwsInvalidPeriod() {
         LocalDateTime now = LocalDateTime.now();
         GroupBuying upcoming = groupBuying(100, 0, now.plusHours(1), now.plusHours(2));
         givenUserAndGroupBuying(upcoming);
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(InvalidPeriodException.class);
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_PERIOD);
         assertThat(upcoming.getQtySold()).isZero();
         verify(orderRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("마감 후(ENDED)이면 InvalidPeriodException (재고가 남아 있어도)")
+    @DisplayName("마감 후(ENDED)이면 INVALID_PERIOD (재고가 남아 있어도)")
     void createOrder_ended_throwsInvalidPeriod() {
         LocalDateTime now = LocalDateTime.now();
         GroupBuying ended = groupBuying(100, 0, now.minusHours(2), now.minusSeconds(1));
         givenUserAndGroupBuying(ended);
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(InvalidPeriodException.class);
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_PERIOD);
         verify(orderRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("기간 안에서 품절이면 INVALID_PERIOD가 아니라 OutOfStockException")
+    @DisplayName("기간 안에서 품절이면 INVALID_PERIOD가 아니라 OUT_OF_STOCK")
     void createOrder_soldOutWithinPeriod_throwsOutOfStock() {
         GroupBuying soldOut = ongoing(100, 100);
         givenUserAndGroupBuying(soldOut);
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(OutOfStockException.class);
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.OUT_OF_STOCK);
         assertThat(soldOut.getQtySold()).isEqualTo(100);
         verify(orderRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("최대 수량(1)을 넘으면 ExceededMaxQuantityException, 재고·저장 변화 없음")
+    @DisplayName("최대 수량(1)을 넘으면 EXCEEDED_MAX_QUANTITY, 재고·저장 변화 없음")
     void createOrder_overMaxQuantity_throws() {
         GroupBuying groupBuying = ongoing(100, 10);
         givenUserAndGroupBuying(groupBuying);
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(ExceededMaxQuantityException.class);
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.EXCEEDED_MAX_QUANTITY);
         assertThat(groupBuying.getQtySold()).isEqualTo(10);
         verify(orderRepository, never()).save(any());
     }
@@ -249,7 +243,7 @@ class OrderServiceTest {
         givenUserAndGroupBuying(ongoing(100, 100));
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(ExceededMaxQuantityException.class);
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.EXCEEDED_MAX_QUANTITY);
     }
 
     @Test
@@ -259,7 +253,7 @@ class OrderServiceTest {
         givenUserAndGroupBuying(groupBuying(100, 0, now.plusHours(1), now.plusHours(2)));
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(InvalidPeriodException.class);
+        assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_PERIOD);
     }
 
     @Test
@@ -290,11 +284,11 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("getMyOrders: 허용 범위를 벗어난 page·size는 InvalidInputException이고 조회하지 않는다")
+    @DisplayName("getMyOrders: 허용 범위를 벗어난 page·size는 INVALID_INPUT이고 조회하지 않는다")
     void getMyOrders_outOfRange_throws() {
-        assertThatThrownBy(() -> orderService.getMyOrders(UID, -1, 20)).isInstanceOf(InvalidInputException.class);
-        assertThatThrownBy(() -> orderService.getMyOrders(UID, 0, 0)).isInstanceOf(InvalidInputException.class);
-        assertThatThrownBy(() -> orderService.getMyOrders(UID, 0, 101)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> orderService.getMyOrders(UID, -1, 20)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT);
+        assertThatThrownBy(() -> orderService.getMyOrders(UID, 0, 0)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT);
+        assertThatThrownBy(() -> orderService.getMyOrders(UID, 0, 101)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT);
         verify(orderRepository, never()).findMyOrders(any(), any());
     }
 
@@ -354,22 +348,22 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("getOrder: 다른 사용자의 주문이면 ForbiddenException")
+    @DisplayName("getOrder: 다른 사용자의 주문이면 FORBIDDEN_ACCESS")
     void getOrder_otherUser_throwsForbidden() {
         ReflectionTestUtils.setField(user, "uid", 999L);
         Order order = orderWithProduct("상품A", 10L);
         ReflectionTestUtils.setField(order, "user", user);
         given(orderRepository.findDetailById(10L)).willReturn(Optional.of(order));
 
-        assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
     }
 
     @Test
-    @DisplayName("getOrder: 없는 주문이면 ResourceNotFoundException")
+    @DisplayName("getOrder: 없는 주문이면 RESOURCE_NOT_FOUND")
     void getOrder_notFound_throws() {
         given(orderRepository.findDetailById(10L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> orderService.getOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
     }
 
     // ---- cancelOrder ----
@@ -399,36 +393,36 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("cancelOrder: 이미 처리된 주문이면 AlreadyProcessedOrderException이고 재고는 복구되지 않는다 (순서 검증)")
+    @DisplayName("cancelOrder: 이미 처리된 주문이면 ALREADY_PROCESSED_ORDER이고 재고는 복구되지 않는다 (순서 검증)")
     void cancelOrder_alreadyProcessed_throwsAndStockUntouched() {
         Order cancelled = orderOf(UID, 10, OrderStatus.CANCELLED);
         Order paid = orderOf(UID, 10, OrderStatus.PAYMENT_COMPLETED);
         given(orderRepository.findByOid(10L)).willReturn(Optional.of(cancelled), Optional.of(paid));
 
-        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(AlreadyProcessedOrderException.class);
-        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         assertThat(cancelled.getGroupBuying().getQtySold()).isEqualTo(10);
         assertThat(paid.getGroupBuying().getQtySold()).isEqualTo(10);
     }
 
     @Test
-    @DisplayName("cancelOrder: 다른 사용자의 주문이면 ForbiddenException이고 상태·재고는 그대로다")
+    @DisplayName("cancelOrder: 다른 사용자의 주문이면 FORBIDDEN_ACCESS이고 상태·재고는 그대로다")
     void cancelOrder_otherUser_throwsForbiddenAndUnchanged() {
         Order order = orderOf(999L, 10, OrderStatus.ORDER_CREATED);
         given(orderRepository.findByOid(10L)).willReturn(Optional.of(order));
 
-        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
         assertThat(order.getGroupBuying().getQtySold()).isEqualTo(10);
     }
 
     @Test
-    @DisplayName("cancelOrder: 없는 주문이면 ResourceNotFoundException")
+    @DisplayName("cancelOrder: 없는 주문이면 RESOURCE_NOT_FOUND")
     void cancelOrder_notFound_throws() {
         given(orderRepository.findByOid(10L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
     }
 }

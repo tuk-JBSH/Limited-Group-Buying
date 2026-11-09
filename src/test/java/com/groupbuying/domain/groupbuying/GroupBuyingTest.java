@@ -1,6 +1,7 @@
 package com.groupbuying.domain.groupbuying;
 
-import com.groupbuying.common.exception.OutOfStockException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -126,20 +127,20 @@ class GroupBuyingTest {
     }
 
     @Test
-    @DisplayName("reserveStock: 잔여 수량보다 1 많으면 OutOfStockException이고 판매 수량은 그대로다")
+    @DisplayName("reserveStock: 잔여 수량보다 1 많으면 OUT_OF_STOCK이고 판매 수량은 그대로다")
     void reserveStock_overRemaining_throwsAndKeepsSold() {
         GroupBuying groupBuying = groupBuying(100, 99);
 
-        assertThatThrownBy(() -> groupBuying.reserveStock(2)).isInstanceOf(OutOfStockException.class);
+        assertThatThrownBy(() -> groupBuying.reserveStock(2)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.OUT_OF_STOCK);
         assertThat(groupBuying.getQtySold()).isEqualTo(99);
     }
 
     @Test
-    @DisplayName("reserveStock: 이미 품절이면 1개도 OutOfStockException")
+    @DisplayName("reserveStock: 이미 품절이면 1개도 OUT_OF_STOCK")
     void reserveStock_whenSoldOut_throws() {
         GroupBuying groupBuying = groupBuying(100, 100);
 
-        assertThatThrownBy(() -> groupBuying.reserveStock(1)).isInstanceOf(OutOfStockException.class);
+        assertThatThrownBy(() -> groupBuying.reserveStock(1)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.OUT_OF_STOCK);
         assertThat(groupBuying.getQtySold()).isEqualTo(100);
     }
 

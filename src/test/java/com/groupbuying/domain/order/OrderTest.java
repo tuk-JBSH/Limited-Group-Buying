@@ -1,6 +1,7 @@
 package com.groupbuying.domain.order;
 
-import com.groupbuying.common.exception.AlreadyProcessedOrderException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -85,12 +86,12 @@ class OrderTest {
     }
 
     @Test
-    @DisplayName("cancelOrder: 이미 CANCELLED면 AlreadyProcessedOrderException이고 최초 취소 시각이 유지된다")
+    @DisplayName("cancelOrder: 이미 CANCELLED면 ALREADY_PROCESSED_ORDER이고 최초 취소 시각이 유지된다")
     void cancelOrder_alreadyCancelled_throwsAndKeepsFirstCancelledAt() {
         Order order = newOrder(NOW);
         order.cancelOrder(NOW.plusMinutes(1));
 
-        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(4))).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(4))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(order.getCancelledAt()).isEqualTo(NOW.plusMinutes(1));
@@ -102,7 +103,7 @@ class OrderTest {
         Order order = newOrder(NOW);
         ReflectionTestUtils.setField(order, "orderStatus", OrderStatus.PAYMENT_COMPLETED);
 
-        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(1))).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
         assertThat(order.getCancelledAt()).isNull();
@@ -120,23 +121,23 @@ class OrderTest {
     }
 
     @Test
-    @DisplayName("completePayment: 이미 CANCELLED면 AlreadyProcessedOrderException이고 취소 상태가 유지된다")
+    @DisplayName("completePayment: 이미 CANCELLED면 ALREADY_PROCESSED_ORDER이고 취소 상태가 유지된다")
     void completePayment_whenCancelled_throws() {
         Order order = newOrder(NOW);
         order.cancelOrder(NOW.plusMinutes(1));
 
-        assertThatThrownBy(order::completePayment).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(order::completePayment).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
     }
 
     @Test
-    @DisplayName("completePayment: 이미 PAYMENT_COMPLETED면 AlreadyProcessedOrderException (중복 확정 방지)")
+    @DisplayName("completePayment: 이미 PAYMENT_COMPLETED면 ALREADY_PROCESSED_ORDER (중복 확정 방지)")
     void completePayment_twice_throws() {
         Order order = newOrder(NOW);
         order.completePayment();
 
-        assertThatThrownBy(order::completePayment).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(order::completePayment).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
     }
 
     @Test
@@ -145,7 +146,7 @@ class OrderTest {
         Order order = newOrder(NOW);
         order.completePayment();
 
-        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(1))).isInstanceOf(AlreadyProcessedOrderException.class);
+        assertThatThrownBy(() -> order.cancelOrder(NOW.plusMinutes(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
         assertThat(order.getCancelledAt()).isNull();

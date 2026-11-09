@@ -1,6 +1,7 @@
 package com.groupbuying.domain.payment;
 
-import com.groupbuying.common.exception.PaymentAmountMismatchException;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.common.exception.PgServiceUnavailableException;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
@@ -144,7 +145,7 @@ class PaymentCommitSemanticsTest {
     @DisplayName("검증 실패(금액 불일치)는 결제 기록을 남기지 않고 주문·재고도 바꾸지 않는다")
     void validationFailure_leavesNoTrace() {
         assertThatThrownBy(() -> paymentService.requestPayment(buyer.getUid(), request(1)))
-                .isInstanceOf(PaymentAmountMismatchException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.PAYMENT_AMOUNT_MISMATCH);
 
         assertThat(paymentCount()).isZero();
         assertThat(reloadOrder().getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
@@ -159,7 +160,7 @@ class PaymentCommitSemanticsTest {
                 .isInstanceOf(PgServiceUnavailableException.class);
 
         assertThatThrownBy(() -> paymentService.requestPayment(buyer.getUid(), request(99000)))
-                .isInstanceOf(com.groupbuying.common.exception.AlreadyProcessedOrderException.class);
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
         assertThat(paymentCount()).isEqualTo(1);
         assertThat(qtySold()).isEqualTo(9);
