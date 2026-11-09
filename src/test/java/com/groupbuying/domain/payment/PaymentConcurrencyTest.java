@@ -21,7 +21,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -52,11 +51,10 @@ import static org.mockito.BDDMockito.given;
 //  P2. PG 실패 보상(주문 취소 + 재고 복구)이 겹쳐도 재고가 모두 복구되어야 한다.
 //  P3. 결제 중에 같은 주문을 사용자가 취소해도, 주문은 "결제 완료"와 "취소" 중 하나로만 끝나야 한다.
 // PG는 실제 지연을 흉내 내려고 약간 기다린다(결제 진행 중인 구간을 만들어 경합을 드러낸다).
-// 락을 넣기 전에는 실패해야 하는 테스트가 있으므로 환경변수가 있을 때만 실행한다.
-//   RUN_CONCURRENCY=true ./gradlew cleanTest test --tests '*PaymentConcurrencyTest' -i
+// 결제 경로에 잠금(주문 → 공동구매)을 넣기 전에는 P1·P2·P3가 모두 실패했다(docs/troubleshooting/level_1.md Case 3).
+// 잠금이 사라지면 다시 실패하므로 회귀 방지용으로 항상 실행한다.
 // 일부러 @Transactional을 붙이지 않는다(스레드마다 자기 트랜잭션이어야 실제 경합이 생긴다).
 @SpringBootTest
-@EnabledIfEnvironmentVariable(named = "RUN_CONCURRENCY", matches = "true")
 class PaymentConcurrencyTest {
 
     private static final int PG_LATENCY_MS = 50;

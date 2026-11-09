@@ -3,6 +3,8 @@ package com.groupbuying.domain.payment;
 import com.groupbuying.common.exception.BusinessException;
 import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.common.exception.PgServiceUnavailableException;
+import com.groupbuying.domain.groupbuying.GroupBuying;
+import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.domain.order.Order;
 import com.groupbuying.domain.order.OrderRepository;
 import com.groupbuying.domain.order.OrderStatus;
@@ -24,12 +26,14 @@ public class PaymentService {
     private final PaymentGateway paymentGateway;
     private final PaymentRepository paymentRepository;
     private final OrderRepository orderRepository;
+    private final GroupBuyingRepository groupBuyingRepository;
+
 
     @Transactional(noRollbackFor = PgServiceUnavailableException.class)
     public PaymentResult requestPayment(Long uid, PaymentRequest request){
         LocalDateTime now = LocalDateTime.now();
 
-        Order order = orderRepository.findByOid(request.getOid()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Order order = orderRepository.findByOidOnPessimisticLock(request.getOid()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if(!uid.equals(order.getUser().getUid())) {
             throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         }
@@ -60,7 +64,9 @@ public class PaymentService {
         catch(PgServiceUnavailableException e){
             log.warn("PG 승인 실패: oid={}, pg={}", order.getOid(), request.getPgProvider());
             p.fail(); order.cancelOrder(now);
-            order.getGroupBuying().releaseStock(order.getQty());
+            GroupBuying gb = groupBuyingRepository.findByIdOnPessimisticLock(order.getGroupBuying().getGid())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+            gb.releaseStock(order.getQty());
             throw e;
         }
         return PaymentResult.created(PaymentResponse.from(p));
