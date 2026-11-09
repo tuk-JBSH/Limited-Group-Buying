@@ -1,6 +1,7 @@
 package com.groupbuying.domain.order;
 
-import com.groupbuying.common.exception.*;
+import com.groupbuying.common.exception.BusinessException;
+import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
