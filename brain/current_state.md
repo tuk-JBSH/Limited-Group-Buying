@@ -169,7 +169,8 @@
 - (보류) `BaseEntity`: 시각을 엔티티 안에서 `now()`로 만들지 않고 인자로 받는 규칙 때문에 이득이 작아 S8 이후 재검토
 - (프로젝트 마지막 커밋) 서식만 바뀐 `GroupBuying.java`·`GroupBuyingResponse.java` 변경은 `git stash`(`final-chore-format`)에 보관 중. 마지막에 `chore: doc/code format`으로 커밋
 ### S8. 동시성 트러블슈팅 (기존 Phase 3 STEP 1~3 계획 재사용)
-- [ ] 락 없이 100 스레드 동시 주문 테스트 → 오버셀 직접 관측
+- [x] 락 없이 100 스레드 동시 주문 테스트 → 오버셀 직접 관측 (2026-11-09: 재고 10에 주문 20~21건·`qtySold` 8~10·교착 79~80건, `OrderConcurrencyTest`, 기록: `docs/troubleshooting/level_1.md` Case 1)
+- 측정값은 `docs/metrics.md`에 실측만 기록한다(예측·추정 금지, 전/후는 같은 조건)
 - [ ] (S7에서 이월) 같은 주문의 동시 결제 요청(이중 승인, `Optional` 단건 조회 예외), 결제와 만료 배치·사용자 취소의 경합, PG 호출이 DB 트랜잭션 안에서 커넥션을 점유하는 문제를 재현하고 해결(PG 호출을 트랜잭션 밖으로 분리하는 구조 포함)
 - [ ] `@Lock(PESSIMISTIC_WRITE)` 도입 후 재검증, k6 1,000~2,000건 부하, HikariCP 병목 관측
 - [ ] 원자적 쿼리 / Redis 분산락 비교 후 리포트 작성 (`docs/troubleshooting/level_1.md`)
