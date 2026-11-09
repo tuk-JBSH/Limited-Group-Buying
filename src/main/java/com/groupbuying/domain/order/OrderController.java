@@ -20,11 +20,9 @@ public class OrderController {
             @AuthenticationPrincipal Long uid,
             @Valid @RequestBody OrderCreateRequest req) {
         OrderResult res = orderService.createOrder(uid, req);
-        if (res.isCreated()) {
-            return new ResponseEntity<>(ApiResponse.ok(res.getOrderResponse()), HttpStatus.CREATED);
-        } else
-            return new ResponseEntity<>(ApiResponse.ok(res.getOrderResponse()), HttpStatus.OK);
+        HttpStatus status = res.isCreated() ? HttpStatus.CREATED : HttpStatus.OK;
 
+        return ResponseEntity.status(status).body(ApiResponse.ok(res.getOrderResponse()));
     }
 
     @GetMapping("/api/v1/orders")
@@ -35,7 +33,7 @@ public class OrderController {
     ) {
         PageResponse<OrderListItemResponse> responseList = orderService.getMyOrders(uid, page, size);
 
-        return new ResponseEntity<>(ApiResponse.ok(responseList), HttpStatus.OK);
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(responseList));
     }
 
     @GetMapping("/api/v1/orders/{oid}")
@@ -45,7 +43,7 @@ public class OrderController {
     ) {
         OrderDetailResponse res = orderService.getOrder(uid, oid);
 
-        return new ResponseEntity<>(ApiResponse.ok(res), HttpStatus.OK);
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(res));
     }
 
     @PostMapping("/api/v1/orders/{oid}/cancel")
@@ -55,7 +53,7 @@ public class OrderController {
     ){
         OrderCancelResponse res = orderService.cancelOrder(uid, oid);
 
-        return new ResponseEntity<>(ApiResponse.ok(res), HttpStatus.OK);
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(res));
     }
 
 }

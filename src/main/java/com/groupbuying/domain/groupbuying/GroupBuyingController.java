@@ -30,7 +30,7 @@ public class GroupBuyingController {
             @Valid @RequestBody GroupBuyingCreateRequest groupBuyingCreateRequest
     ) {
         GroupBuyingResponse groupBuyingResponse = groupBuyingService.createGroupBuying(uid, groupBuyingCreateRequest);
-        return new ResponseEntity<>(ApiResponse.ok(groupBuyingResponse), HttpStatus.CREATED);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(groupBuyingResponse));
     }
 
     @GetMapping("/api/v1/groupbuyings")
@@ -42,7 +42,7 @@ public class GroupBuyingController {
         PageResponse<GroupBuyingListItemResponse> groupBuyingListItemResponse =
                 groupBuyingService.getGroupBuyings(status, page, size);
 
-        return new ResponseEntity<>(ApiResponse.ok(groupBuyingListItemResponse), HttpStatus.OK);
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(groupBuyingListItemResponse));
     }
 
     @GetMapping("/api/v1/groupbuyings/{gid}")
@@ -50,7 +50,7 @@ public class GroupBuyingController {
             @PathVariable Long gid
     ){
         GroupBuyingDetailResponse groupBuyingDetailResponse = groupBuyingService.getGroupBuying(gid);
-        return new ResponseEntity<>(ApiResponse.ok(groupBuyingDetailResponse), HttpStatus.OK);
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(groupBuyingDetailResponse));
     }
 
 
