@@ -38,9 +38,9 @@ public class OrderService {
     @Transactional
     public OrderResult createOrder(Long uid, OrderCreateRequest orderCreateRequest) {
         LocalDateTime now = LocalDateTime.now();
-        User user = userRepository.findById(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        User user = userRepository.findByUidOnPessimisticLock(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         Long gid = orderCreateRequest.getGid();
-        GroupBuying groupBuying = groupBuyingRepository.findByIdOnPessimisticLock(gid)
+        GroupBuying groupBuying = groupBuyingRepository.findById(gid)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Optional<Order> active = orderRepository.findActiveOrder(uid, gid, ACTIVE_STATUSES);
 
@@ -57,7 +57,10 @@ public class OrderService {
             log.warn("Warning: 수량이 {}을 초과할 수 없습니다.\nuid: {}, gid:{}, qty:{}", MAX_PER_QUANTITY, uid, gid, qty);
             throw new BusinessException(ErrorCode.EXCEEDED_MAX_QUANTITY);
         }
-        groupBuying.reserveStock(qty);
+        int updatedRows = groupBuyingRepository.reserveStockIfAvailable(gid, qty);
+        if(updatedRows == 0){
+            throw new BusinessException(ErrorCode.OUT_OF_STOCK);
+        }
         Order order = Order.builder().groupBuying(groupBuying).user(user)
                 .deliveryAddress(orderCreateRequest.getDeliveryAddress()).qty(qty)
                 .unitPrice(groupBuying.getPriceGroupbuying()).totalAmount(groupBuying.getPriceGroupbuying() * qty)
@@ -92,16 +95,21 @@ public class OrderService {
 
     @Transactional
     public OrderCancelResponse cancelOrder(Long uid, Long oid) {
-        Order order = orderRepository.findByOidOnPessimisticLock(oid).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Order order = orderRepository.findByOidOnPessimisticLock(oid)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (!order.getUser().getUid().equals(uid)) {
             throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
         }
 
         LocalDateTime now = LocalDateTime.now();
         order.cancelOrder(now);
-        GroupBuying gb = groupBuyingRepository.findByIdOnPessimisticLock(order.getGroupBuying().getGid())
-                .orElseThrow(()-> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        gb.releaseStock(order.getQty());
+
+        int updatedRows = groupBuyingRepository.releaseStockIfPossible(order.getGroupBuying().getGid(),
+                order.getQty());
+        if(updatedRows == 0){
+            log.error("재고 복구 실패: gid={}, qty={}",  order.getGroupBuying().getGid(), order.getQty());
+            throw new IllegalStateException();
+        }
 
         return OrderCancelResponse.from(order);
     }

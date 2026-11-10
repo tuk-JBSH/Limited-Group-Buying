@@ -8,7 +8,6 @@ import com.groupbuying.domain.seller.SellerRepository;
 import com.groupbuying.domain.user.User;
 import com.groupbuying.domain.user.UserRepository;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -161,25 +160,96 @@ class GroupBuyingRepositoryTest {
         }
     }
 
-    @Test
-    @DisplayName("비관적 락 조회: gid로 찾고 엔티티에 PESSIMISTIC_WRITE 락이 걸린다(일반 findById는 락 없음)")
-    void findByIdOnPessimisticLock_locksEntity() {
-        Long lockedId = save(0, NOW, NOW.plusHours(1));
-        Long plainId = save(0, NOW, NOW.plusHours(1));
+    // 재고 증감 쿼리는 영속성 컨텍스트를 거치지 않고 DB를 직접 바꾸므로, 읽기 전에 flush/clear로 DB 값을 다시 읽는다.
+    private int qtySoldOf(Long gid) {
         entityManager.flush();
         entityManager.clear();
+        return groupBuyingRepository.findById(gid).orElseThrow().getQtySold();
+    }
 
-        GroupBuying locked = groupBuyingRepository.findByIdOnPessimisticLock(lockedId).orElseThrow();
-        GroupBuying plain = groupBuyingRepository.findById(plainId).orElseThrow();
-
-        assertThat(locked.getGid()).isEqualTo(lockedId);
-        assertThat(entityManager.getLockMode(locked)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
-        assertThat(entityManager.getLockMode(plain)).isEqualTo(LockModeType.NONE);
+    private Long savedWithSold(int qtyLimited, int qtySold) {
+        GroupBuying groupBuying = groupBuyingRepository.save(GroupBuying.builder().seller(seller).product(product)
+                .round(++round).qtyLimited(qtyLimited).priceGroupbuying(99000).discountRate(34.0)
+                .startAt(NOW.minusHours(1)).endAt(NOW.plusHours(1)).build());
+        ReflectionTestUtils.setField(groupBuying, "qtySold", qtySold);
+        entityManager.flush();
+        return groupBuying.getGid();
     }
 
     @Test
-    @DisplayName("비관적 락 조회: 없는 gid는 빈 Optional")
-    void findByIdOnPessimisticLock_notFound_returnsEmpty() {
-        assertThat(groupBuyingRepository.findByIdOnPessimisticLock(987654321L)).isEmpty();
+    @DisplayName("재고 차감 쿼리: 수량만큼 qtySold가 늘고 1행을 갱신한다")
+    void reserveStockIfAvailable_increasesQtySold() {
+        Long gid = savedWithSold(100, 45);
+
+        int rows = groupBuyingRepository.reserveStockIfAvailable(gid, 3);
+
+        assertThat(rows).isEqualTo(1);
+        assertThat(qtySoldOf(gid)).isEqualTo(48);
+    }
+
+    @Test
+    @DisplayName("재고 차감 쿼리 경계: 남은 수량과 같으면 성공해 qtySold가 qtyLimited가 되고, 남은 수량을 1이라도 넘으면 0행이고 값은 그대로다")
+    void reserveStockIfAvailable_boundary() {
+        Long exactly = savedWithSold(100, 99);
+        Long over = savedWithSold(100, 99);
+        Long soldOut = savedWithSold(100, 100);
+
+        assertThat(groupBuyingRepository.reserveStockIfAvailable(exactly, 1)).isEqualTo(1);
+        assertThat(groupBuyingRepository.reserveStockIfAvailable(over, 2)).isZero();
+        assertThat(groupBuyingRepository.reserveStockIfAvailable(soldOut, 1)).isZero();
+
+        assertThat(qtySoldOf(exactly)).isEqualTo(100);
+        assertThat(qtySoldOf(over)).isEqualTo(99);
+        assertThat(qtySoldOf(soldOut)).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("재고 차감 쿼리: 없는 gid는 0행")
+    void reserveStockIfAvailable_unknownGid_returnsZero() {
+        assertThat(groupBuyingRepository.reserveStockIfAvailable(987654321L, 1)).isZero();
+    }
+
+    @Test
+    @DisplayName("재고 복구 쿼리: 수량만큼 qtySold가 줄고 1행을 갱신한다")
+    void releaseStockIfPossible_decreasesQtySold() {
+        Long gid = savedWithSold(100, 45);
+
+        int rows = groupBuyingRepository.releaseStockIfPossible(gid, 3);
+
+        assertThat(rows).isEqualTo(1);
+        assertThat(qtySoldOf(gid)).isEqualTo(42);
+    }
+
+    @Test
+    @DisplayName("재고 복구 쿼리 경계: 판매 수량과 같으면 0까지 복구하고, 판매 수량보다 많으면 0행이고 값은 그대로다(음수 방지)")
+    void releaseStockIfPossible_boundary() {
+        Long exactly = savedWithSold(100, 1);
+        Long over = savedWithSold(100, 1);
+        Long none = savedWithSold(100, 0);
+
+        assertThat(groupBuyingRepository.releaseStockIfPossible(exactly, 1)).isEqualTo(1);
+        assertThat(groupBuyingRepository.releaseStockIfPossible(over, 2)).isZero();
+        assertThat(groupBuyingRepository.releaseStockIfPossible(none, 1)).isZero();
+
+        assertThat(qtySoldOf(exactly)).isZero();
+        assertThat(qtySoldOf(over)).isEqualTo(1);
+        assertThat(qtySoldOf(none)).isZero();
+    }
+
+    @Test
+    @DisplayName("재고 복구 쿼리: 없는 gid는 0행")
+    void releaseStockIfPossible_unknownGid_returnsZero() {
+        assertThat(groupBuyingRepository.releaseStockIfPossible(987654321L, 1)).isZero();
+    }
+
+    @Test
+    @DisplayName("차감과 복구는 서로를 되돌린다 (qtySold가 원래 값으로 돌아온다)")
+    void reserveThenRelease_returnsToOriginal() {
+        Long gid = savedWithSold(100, 10);
+
+        groupBuyingRepository.reserveStockIfAvailable(gid, 5);
+        groupBuyingRepository.releaseStockIfPossible(gid, 5);
+
+        assertThat(qtySoldOf(gid)).isEqualTo(10);
     }
 }

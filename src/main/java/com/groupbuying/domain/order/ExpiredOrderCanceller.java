@@ -1,10 +1,8 @@
 package com.groupbuying.domain.order;
 
-import com.groupbuying.common.exception.BusinessException;
-import com.groupbuying.common.exception.ErrorCode;
-import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,6 +11,7 @@ import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ExpiredOrderCanceller {
     private final OrderRepository orderRepository;
     private final GroupBuyingRepository groupBuyingRepository;
@@ -28,9 +27,12 @@ public class ExpiredOrderCanceller {
         }
 
         order.cancelOrder(now);
-        GroupBuying gb = groupBuyingRepository.findByIdOnPessimisticLock(order.getGroupBuying().getGid())
-                .orElseThrow(()->new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        gb.releaseStock(order.getQty());
+        int updateRows = groupBuyingRepository.releaseStockIfPossible(order.getGroupBuying().getGid(), order.getQty());
+
+        if(updateRows == 0){
+            log.error("재고 수정 불가: gid: {}, qty: {}", order.getGroupBuying().getGid(), order.getQty());
+            throw new IllegalStateException();
+        }
         return true;
     }
 }

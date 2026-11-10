@@ -127,7 +127,7 @@ class PaymentServiceTest {
     void pgFailure_compensatesAndRethrows() {
         Order order = aliveOrder();
         givenOrder(order);
-        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(groupBuying));
+        given(groupBuyingRepository.releaseStockIfPossible(GID, 1)).willReturn(1);
         given(paymentRepository.save(any(Payment.class))).willAnswer(inv -> inv.getArgument(0));
         given(paymentGateway.approvePayment(any(), org.mockito.ArgumentMatchers.anyInt()))
                 .willThrow(new PgServiceUnavailableException());
@@ -141,7 +141,7 @@ class PaymentServiceTest {
         assertThat(captor.getValue().getTxid()).isNull();
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(order.getCancelledAt()).isNotNull();
-        assertThat(groupBuying.getQtySold()).isEqualTo(9);
+        verify(groupBuyingRepository).releaseStockIfPossible(GID, 1);
     }
 
     @Test
@@ -238,15 +238,11 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("PG 실패 보상: 주문 → 공동구매 순서로 잠그고, 재고는 잠금 조회가 돌려준 공동구매 객체에 복구한다")
-    void pgFailure_locksOrderThenGroupBuying_andReleasesOnLockedEntity() {
+    @DisplayName("PG 실패 보상: 주문을 먼저 잠그고 그 다음에 재고 복구 쿼리를 호출한다 (공동구매 조회는 하지 않는다)")
+    void pgFailure_locksOrderThenReleasesStock() {
         Order order = aliveOrder();
         givenOrder(order);
-        GroupBuying locked = GroupBuying.builder().round(1).qtyLimited(100).priceGroupbuying(99000).discountRate(34.0)
-                .startAt(LocalDateTime.now().minusDays(1)).endAt(LocalDateTime.now().plusDays(1)).build();
-        ReflectionTestUtils.setField(locked, "gid", GID);
-        ReflectionTestUtils.setField(locked, "qtySold", 10);
-        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(locked));
+        given(groupBuyingRepository.releaseStockIfPossible(GID, 1)).willReturn(1);
         givenSave();
         given(paymentGateway.approvePayment(any(), org.mockito.ArgumentMatchers.anyInt()))
                 .willThrow(new PgServiceUnavailableException());
@@ -256,14 +252,26 @@ class PaymentServiceTest {
 
         InOrder inOrder = inOrder(orderRepository, groupBuyingRepository);
         inOrder.verify(orderRepository).findByOidOnPessimisticLock(OID);
-        inOrder.verify(groupBuyingRepository).findByIdOnPessimisticLock(GID);
-        assertThat(locked.getQtySold()).isEqualTo(9);
-        assertThat(groupBuying.getQtySold()).isEqualTo(10);   // 잠그지 않고 읽은 객체는 건드리지 않는다
+        inOrder.verify(groupBuyingRepository).releaseStockIfPossible(GID, 1);
+        verify(groupBuyingRepository, never()).findById(any());
     }
 
     @Test
-    @DisplayName("PG 성공이거나 검증에서 거절되면 공동구매를 잠그지 않는다 (재고를 바꾸지 않으므로)")
-    void groupBuyingNotLocked_unlessCompensating() {
+    @DisplayName("PG 실패 보상: 재고 복구 쿼리가 0행이면(정합성 위반) PG 예외 대신 IllegalStateException을 던져 보상 전체가 롤백되게 한다")
+    void pgFailure_releaseAffectsNoRow_throwsIllegalState() {
+        givenOrder(aliveOrder());
+        given(groupBuyingRepository.releaseStockIfPossible(GID, 1)).willReturn(0);
+        givenSave();
+        given(paymentGateway.approvePayment(any(), org.mockito.ArgumentMatchers.anyInt()))
+                .willThrow(new PgServiceUnavailableException());
+
+        assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("PG 성공이거나 검증에서 거절되면 재고를 바꾸지 않는다 (복구 쿼리를 호출하지 않는다)")
+    void stockUntouched_unlessCompensating() {
         givenOrder(aliveOrder());
         givenSave();
         given(paymentGateway.approvePayment(any(), org.mockito.ArgumentMatchers.anyInt())).willReturn(TXID);
@@ -273,6 +281,6 @@ class PaymentServiceTest {
         assertThatThrownBy(() -> paymentService.requestPayment(UID, request(99000)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
-        verify(groupBuyingRepository, never()).findByIdOnPessimisticLock(any());
+        verify(groupBuyingRepository, never()).releaseStockIfPossible(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyInt());
     }
 }
