@@ -15,7 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -153,8 +152,7 @@ class OrderConcurrencyTest {
         assertThat(failureSummary.get("OUT_OF_STOCK")).as(report).isEqualTo(THREADS - STOCK);
     }
 
-    // 수정 전에는 실패하는 테스트(현재 구현은 같은 사용자의 동시 중복 주문을 막지 못한다). 고친 뒤 이 조건을 푼다.
-    @EnabledIfEnvironmentVariable(named = "RUN_CONCURRENCY", matches = "true")
+    // 사용자 행 잠금을 첫 조회로 두기 전에는 실패했다(10건 생성, docs/troubleshooting/level_1.md Case 6). 회귀 방지용으로 항상 실행한다.
     @Test
     @DisplayName("같은 사용자가 같은 공동구매에 동시에 20번 주문해도 주문은 1건(201 한 번, 나머지는 기존 주문 200)이고 재고는 1만 차감된다")
     void sameUserDuplicateRequests_createOnlyOneOrder() throws Exception {

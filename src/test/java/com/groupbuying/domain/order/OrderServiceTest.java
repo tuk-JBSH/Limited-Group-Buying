@@ -89,7 +89,7 @@ class OrderServiceTest {
     }
 
     private void givenUserAndGroupBuying(GroupBuying groupBuying) {
-        given(userRepository.findById(UID)).willReturn(Optional.of(user));
+        given(userRepository.findByUidOnPessimisticLock(UID)).willReturn(Optional.of(user));
         given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(groupBuying));
     }
 
@@ -176,9 +176,26 @@ class OrderServiceTest {
     }
 
     @Test
+    @DisplayName("잠금 순서: 사용자 행을 가장 먼저, 공동구매 행을 그 다음에 잠그고, 잠금 없는 findById는 쓰지 않는다")
+    void createOrder_locksUserThenGroupBuying() {
+        GroupBuying groupBuying = ongoing(100, 10);
+        givenUserAndGroupBuying(groupBuying);
+        given(orderRepository.findActiveOrder(any(), any(), any())).willReturn(Optional.empty());
+        given(orderRepository.save(any(Order.class))).willAnswer(inv -> inv.getArgument(0));
+
+        orderService.createOrder(UID, request(1));
+
+        InOrder inOrder = inOrder(userRepository, groupBuyingRepository, orderRepository);
+        inOrder.verify(userRepository).findByUidOnPessimisticLock(UID);
+        inOrder.verify(groupBuyingRepository).findByIdOnPessimisticLock(GID);
+        inOrder.verify(orderRepository).findActiveOrder(eq(UID), eq(GID), any());
+        verify(userRepository, never()).findById(any());
+    }
+
+    @Test
     @DisplayName("사용자가 없으면 UNAUTHORIZED")
     void createOrder_userNotFound() {
-        given(userRepository.findById(UID)).willReturn(Optional.empty());
+        given(userRepository.findByUidOnPessimisticLock(UID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.UNAUTHORIZED);
         verify(orderRepository, never()).save(any());
@@ -187,7 +204,7 @@ class OrderServiceTest {
     @Test
     @DisplayName("공동구매가 없으면 RESOURCE_NOT_FOUND")
     void createOrder_groupBuyingNotFound() {
-        given(userRepository.findById(UID)).willReturn(Optional.of(user));
+        given(userRepository.findByUidOnPessimisticLock(UID)).willReturn(Optional.of(user));
         given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);

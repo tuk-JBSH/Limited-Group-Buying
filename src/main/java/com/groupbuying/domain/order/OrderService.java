@@ -38,7 +38,7 @@ public class OrderService {
     @Transactional
     public OrderResult createOrder(Long uid, OrderCreateRequest orderCreateRequest) {
         LocalDateTime now = LocalDateTime.now();
-        User user = userRepository.findById(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        User user = userRepository.findByUidOnPessimisticLock(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         Long gid = orderCreateRequest.getGid();
         GroupBuying groupBuying = groupBuyingRepository.findByIdOnPessimisticLock(gid)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
