@@ -3,6 +3,7 @@ package com.groupbuying.domain.payment.gateway;
 import com.groupbuying.domain.payment.PgProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -23,5 +24,20 @@ class FakePaymentGatewayTest {
             issued.add(txid);
         }
         assertThat(issued.size()).isGreaterThan(90);
+    }
+
+    @Test
+    @DisplayName("지연 설정이 없으면(기본 0) 바로 응답하고, 설정하면 그만큼 기다린 뒤 응답한다")
+    void latency_isConfigurable() {
+        PaymentGateway fast = new FakePaymentGateway();
+        long start = System.nanoTime();
+        fast.approvePayment(PgProvider.LOSS_PAYMENTS, 99000);
+        assertThat((System.nanoTime() - start) / 1_000_000).isLessThan(50);
+
+        FakePaymentGateway slow = new FakePaymentGateway();
+        ReflectionTestUtils.setField(slow, "latencyMs", 120L);
+        start = System.nanoTime();
+        slow.approvePayment(PgProvider.LOSS_PAYMENTS, 99000);
+        assertThat((System.nanoTime() - start) / 1_000_000).isGreaterThanOrEqualTo(110);
     }
 }
