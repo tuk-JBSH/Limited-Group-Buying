@@ -17,12 +17,13 @@ const SECRET = __ENV.JWT_SECRET || 'dev_secret_key_minimum_32_bytes_long_for_hs2
 const PAY_VUS = Number(__ENV.PAY_VUS || 200);
 const READ_VUS = Number(__ENV.READ_VUS || 50);
 const READ_SECONDS = Number(__ENV.READ_SECONDS || 25);
+const STORM_WINDOW_SEC = Number(__ENV.STORM_WINDOW_SEC || 10);   // 결제가 몰린 구간(테스트 시작 후 이 시간 동안)에 보낸 조회만 따로 잰다
 const FIRST_PAYER_UID = 2;
 const FIRST_READER_UID = FIRST_PAYER_UID + PAY_VUS;
 const RESULT_FILE = __ENV.RESULT_FILE || 'load-tests/results/last_payment.json';
 
 export const options = {
-    summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
+    summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)', 'count'],
     scenarios: {
         payments: { executor: 'per-vu-iterations', vus: PAY_VUS, iterations: 1, maxDuration: '180s', exec: 'pay' },
         reads: { executor: 'constant-vus', vus: READ_VUS, duration: `${READ_SECONDS}s`, exec: 'read' },
@@ -30,6 +31,7 @@ export const options = {
     thresholds: {   // 시나리오별 하위 지표를 만들기 위한 항목이다(실패 기준이 아님)
         'http_req_duration{scenario:payments}': ['max>=0'],
         'http_req_duration{scenario:reads}': ['max>=0'],
+        'http_req_duration{scenario:reads,window:storm}': ['max>=0'],
     },
 };
 
@@ -68,8 +70,9 @@ export function pay() {
 
 export function read() {
     const uid = FIRST_READER_UID + (exec.vu.idInTest % READ_VUS);
+    const window = exec.instance.currentTestRunDuration < STORM_WINDOW_SEC * 1000 ? 'storm' : 'after';
     const res = http.get(`${BASE_URL}/api/v1/orders?page=0&size=1`,
-        { headers: { Authorization: `Bearer ${tokenOf(uid)}` } });
+        { headers: { Authorization: `Bearer ${tokenOf(uid)}` }, tags: { window } });
     if (res.status === 200) read200.add(1);
     else readError.add(1);
 }
@@ -77,23 +80,24 @@ export function read() {
 export function handleSummary(data) {
     const count = (name) => (data.metrics[name] ? data.metrics[name].values.count : 0);
     const dur = (tag) => {
-        const m = data.metrics[`http_req_duration{scenario:${tag}}`];
+        const m = data.metrics[`http_req_duration{${tag}}`];
         if (!m) return null;
         const v = m.values;
-        return { med: Math.round(v.med), p95: Math.round(v['p(95)']), p99: Math.round(v['p(99)']), max: Math.round(v.max) };
+        return { n: v.count, med: Math.round(v.med), p95: Math.round(v['p(95)']), p99: Math.round(v['p(99)']), max: Math.round(v.max) };
     };
     const out = {
         pay_vus: PAY_VUS, read_vus: READ_VUS,
         pay_201: count('pay_201_created'), pay_200: count('pay_200_existing'), pay_409: count('pay_409'),
         pay_502: count('pay_502_pg_failure'), pay_5xx: count('pay_5xx'), pay_other: count('pay_other'),
         read_200: count('read_200'), read_error: count('read_error'),
-        payments_ms: dur('payments'), reads_ms: dur('reads'),
+        payments_ms: dur('scenario:payments'), reads_ms: dur('scenario:reads'), reads_storm_ms: dur('scenario:reads,window:storm'),
         total_ms: Math.round(data.state.testRunDurationMs),
     };
     const p = out.payments_ms || {};
     const r = out.reads_ms || {};
+    const st = out.reads_storm_ms || {};
     const line = `RESULT pay201=${out.pay_201} pay200=${out.pay_200} pay409=${out.pay_409} pay5xx=${out.pay_5xx} `
         + `payMed=${p.med}ms payP95=${p.p95}ms payMax=${p.max}ms | read200=${out.read_200} readErr=${out.read_error} `
-        + `readMed=${r.med}ms readP95=${r.p95}ms readMax=${r.max}ms total=${out.total_ms}ms\n`;
+        + `readMax=${r.max}ms | 폭주구간(${STORM_WINDOW_SEC}s) 조회 n=${st.n} med=${st.med}ms p95=${st.p95}ms max=${st.max}ms total=${out.total_ms}ms\n`;
     return { stdout: line, [RESULT_FILE]: JSON.stringify(out, null, 2) };
 }
