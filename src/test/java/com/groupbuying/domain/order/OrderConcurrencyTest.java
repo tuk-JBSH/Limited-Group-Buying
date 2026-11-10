@@ -15,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -150,5 +151,66 @@ class OrderConcurrencyTest {
         assertThat(failureSummary).as("재고 부족 외의 실패가 있다(교착 등). " + report)
                 .containsOnlyKeys("OUT_OF_STOCK");
         assertThat(failureSummary.get("OUT_OF_STOCK")).as(report).isEqualTo(THREADS - STOCK);
+    }
+
+    // 수정 전에는 실패하는 테스트(현재 구현은 같은 사용자의 동시 중복 주문을 막지 못한다). 고친 뒤 이 조건을 푼다.
+    @EnabledIfEnvironmentVariable(named = "RUN_CONCURRENCY", matches = "true")
+    @Test
+    @DisplayName("같은 사용자가 같은 공동구매에 동시에 20번 주문해도 주문은 1건(201 한 번, 나머지는 기존 주문 200)이고 재고는 1만 차감된다")
+    void sameUserDuplicateRequests_createOnlyOneOrder() throws Exception {
+        User buyer = buyers.get(0);
+        int requests = 20;
+        ExecutorService pool = Executors.newFixedThreadPool(requests);
+        CountDownLatch ready = new CountDownLatch(requests);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger created = new AtomicInteger();
+        AtomicInteger existing = new AtomicInteger();
+        Map<String, AtomicInteger> failures = new ConcurrentHashMap<>();
+
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < requests; i++) {
+            futures.add(pool.submit(() -> {
+                OrderCreateRequest request = OrderCreateRequest.builder()
+                        .gid(groupBuying.getGid()).qty(1).deliveryAddress("서울").build();
+                ready.countDown();
+                try {
+                    start.await();
+                    if (orderService.createOrder(buyer.getUid(), request).isCreated()) {
+                        created.incrementAndGet();
+                    } else {
+                        existing.incrementAndGet();
+                    }
+                } catch (Exception e) {
+                    Throwable root = e;
+                    while (root.getCause() != null) {
+                        root = root.getCause();
+                    }
+                    String key = e instanceof BusinessException be ? be.getErrorCode().name()
+                            : e.getClass().getSimpleName() + " <- " + root.getClass().getSimpleName();
+                    failures.computeIfAbsent(key, k -> new AtomicInteger()).incrementAndGet();
+                }
+            }));
+        }
+        ready.await();
+        start.countDown();
+        for (Future<?> future : futures) {
+            future.get(120, TimeUnit.SECONDS);
+        }
+        pool.shutdown();
+
+        long orderCount = orderRepository.findAll().stream()
+                .filter(o -> o.getGroupBuying().getGid().equals(groupBuying.getGid())).count();
+        int qtySold = groupBuyingRepository.findById(groupBuying.getGid()).orElseThrow().getQtySold();
+        Map<String, Integer> failureSummary = new TreeMap<>();
+        failures.forEach((k, v) -> failureSummary.put(k, v.get()));
+        String report = "[같은 사용자 동시 중복 " + requests + "] 201=" + created.get() + ", 200(기존 주문)=" + existing.get()
+                + ", 실패=" + failureSummary + ", 저장된 주문=" + orderCount + " (기대 1), qtySold=" + qtySold + " (기대 1)";
+        System.out.println("[동시성 관측] " + report);
+
+        assertThat(failureSummary).as(report).isEmpty();
+        assertThat(created.get()).as("같은 사용자에게 주문이 두 번 이상 만들어졌다. " + report).isEqualTo(1);
+        assertThat(existing.get()).as(report).isEqualTo(requests - 1);
+        assertThat(orderCount).as(report).isEqualTo(1);
+        assertThat(qtySold).as("중복 주문이 재고를 이중으로 차감했다. " + report).isEqualTo(1);
     }
 }
