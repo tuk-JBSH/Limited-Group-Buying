@@ -64,9 +64,12 @@ public class PaymentService {
         catch(PgServiceUnavailableException e){
             log.warn("PG 승인 실패: oid={}, pg={}", order.getOid(), request.getPgProvider());
             p.fail(); order.cancelOrder(now);
-            GroupBuying gb = groupBuyingRepository.findByIdOnPessimisticLock(order.getGroupBuying().getGid())
-                    .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-            gb.releaseStock(order.getQty());
+
+            int updateRows = groupBuyingRepository.releaseStockIfPossible(order.getGroupBuying().getGid(), order.getQty());
+            if(updateRows == 0){
+                log.error("재고 수정 불가: gid = {}, qty = {}", order.getGroupBuying().getGid(), order.getQty());
+                throw new IllegalStateException();
+            }
             throw e;
         }
         return PaymentResult.created(PaymentResponse.from(p));

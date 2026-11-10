@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -90,14 +91,15 @@ class OrderServiceTest {
 
     private void givenUserAndGroupBuying(GroupBuying groupBuying) {
         given(userRepository.findByUidOnPessimisticLock(UID)).willReturn(Optional.of(user));
-        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(groupBuying));
+        given(groupBuyingRepository.findById(GID)).willReturn(Optional.of(groupBuying));
     }
 
     @Test
-    @DisplayName("성공: 재고가 선차감되고 ORDER_CREATED 주문이 저장되며 created=true로 반환된다")
+    @DisplayName("성공: 재고 차감 쿼리가 성공하고 ORDER_CREATED 주문이 저장되며 created=true로 반환된다")
     void createOrder_success() {
         GroupBuying groupBuying = ongoing(100, 10);
         givenUserAndGroupBuying(groupBuying);
+        given(groupBuyingRepository.reserveStockIfAvailable(GID, 1)).willReturn(1);
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
         given(orderRepository.save(any(Order.class))).willAnswer(inv -> {
             Order order = inv.getArgument(0);
@@ -112,7 +114,7 @@ class OrderServiceTest {
         assertThat(result.isCreated()).isTrue();
         assertThat(result.getOrderResponse().getOid()).isEqualTo(10001L);
         assertThat(result.getOrderResponse().getGid()).isEqualTo(GID);
-        assertThat(groupBuying.getQtySold()).isEqualTo(11);
+        verify(groupBuyingRepository).reserveStockIfAvailable(GID, 1);
 
         ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
         verify(orderRepository).save(captor.capture());
@@ -128,17 +130,18 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("마지막 1개를 주문하면 성공하고 품절이 된다 (재고 경계)")
+    @DisplayName("재고 차감 쿼리가 1행을 갱신하면 성공한다 (재고 경계 판정은 SQL 조건이 하고, 경계값은 저장소 테스트가 검증한다)")
     void createOrder_lastOne_succeeds() {
         GroupBuying groupBuying = ongoing(100, 99);
         givenUserAndGroupBuying(groupBuying);
+        given(groupBuyingRepository.reserveStockIfAvailable(GID, 1)).willReturn(1);
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
         given(orderRepository.save(any(Order.class))).willAnswer(inv -> inv.getArgument(0));
 
         OrderResult result = orderService.createOrder(UID, request(1));
 
         assertThat(result.isCreated()).isTrue();
-        assertThat(groupBuying.getQtySold()).isEqualTo(100);
+        verify(groupBuyingRepository).reserveStockIfAvailable(GID, 1);
     }
 
     @Test
@@ -158,6 +161,7 @@ class OrderServiceTest {
         assertThat(result.getOrderResponse().getDeliveryAddress()).isEqualTo("기존 주소");
         assertThat(groupBuying.getQtySold()).isEqualTo(10);
         verify(orderRepository, never()).save(any());
+        verify(groupBuyingRepository, never()).reserveStockIfAvailable(anyLong(), anyInt());
     }
 
     @Test
@@ -176,19 +180,22 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("잠금 순서: 사용자 행을 가장 먼저, 공동구매 행을 그 다음에 잠그고, 잠금 없는 findById는 쓰지 않는다")
-    void createOrder_locksUserThenGroupBuying() {
+    @DisplayName("순서: 사용자 행을 가장 먼저 잠그고, 공동구매는 잠금 없이 읽고, 재고 차감은 진행 중 주문 확인 뒤 맨 마지막에 한다")
+    void createOrder_locksUserFirst_reservesStockLast() {
         GroupBuying groupBuying = ongoing(100, 10);
         givenUserAndGroupBuying(groupBuying);
         given(orderRepository.findActiveOrder(any(), any(), any())).willReturn(Optional.empty());
+        given(groupBuyingRepository.reserveStockIfAvailable(GID, 1)).willReturn(1);
         given(orderRepository.save(any(Order.class))).willAnswer(inv -> inv.getArgument(0));
 
         orderService.createOrder(UID, request(1));
 
         InOrder inOrder = inOrder(userRepository, groupBuyingRepository, orderRepository);
         inOrder.verify(userRepository).findByUidOnPessimisticLock(UID);
-        inOrder.verify(groupBuyingRepository).findByIdOnPessimisticLock(GID);
+        inOrder.verify(groupBuyingRepository).findById(GID);
         inOrder.verify(orderRepository).findActiveOrder(eq(UID), eq(GID), any());
+        inOrder.verify(groupBuyingRepository).reserveStockIfAvailable(GID, 1);
+        inOrder.verify(orderRepository).save(any(Order.class));
         verify(userRepository, never()).findById(any());
     }
 
@@ -205,7 +212,7 @@ class OrderServiceTest {
     @DisplayName("공동구매가 없으면 RESOURCE_NOT_FOUND")
     void createOrder_groupBuyingNotFound() {
         given(userRepository.findByUidOnPessimisticLock(UID)).willReturn(Optional.of(user));
-        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.empty());
+        given(groupBuyingRepository.findById(GID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
         verify(orderRepository, never()).save(any());
@@ -222,6 +229,7 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_PERIOD);
         assertThat(upcoming.getQtySold()).isZero();
         verify(orderRepository, never()).save(any());
+        verify(groupBuyingRepository, never()).reserveStockIfAvailable(anyLong(), anyInt());
     }
 
     @Test
@@ -237,14 +245,14 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("기간 안에서 품절이면 INVALID_PERIOD가 아니라 OUT_OF_STOCK")
+    @DisplayName("기간 안에서 재고 차감 쿼리가 0행이면(품절) INVALID_PERIOD가 아니라 OUT_OF_STOCK이고 주문을 저장하지 않는다")
     void createOrder_soldOutWithinPeriod_throwsOutOfStock() {
         GroupBuying soldOut = ongoing(100, 100);
         givenUserAndGroupBuying(soldOut);
         given(orderRepository.findActiveOrder(UID, GID, ACTIVE)).willReturn(Optional.empty());
+        given(groupBuyingRepository.reserveStockIfAvailable(GID, 1)).willReturn(0);
 
         assertThatThrownBy(() -> orderService.createOrder(UID, request(1))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.OUT_OF_STOCK);
-        assertThat(soldOut.getQtySold()).isEqualTo(100);
         verify(orderRepository, never()).save(any());
     }
 
@@ -258,6 +266,7 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.createOrder(UID, request(2))).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.EXCEEDED_MAX_QUANTITY);
         assertThat(groupBuying.getQtySold()).isEqualTo(10);
         verify(orderRepository, never()).save(any());
+        verify(groupBuyingRepository, never()).reserveStockIfAvailable(anyLong(), anyInt());
     }
 
     @Test
@@ -284,6 +293,7 @@ class OrderServiceTest {
     void createOrder_queriesOnlyActiveStatuses() {
         givenUserAndGroupBuying(ongoing(100, 0));
         given(orderRepository.findActiveOrder(eq(UID), eq(GID), any())).willReturn(Optional.empty());
+        given(groupBuyingRepository.reserveStockIfAvailable(GID, 1)).willReturn(1);
         given(orderRepository.save(any(Order.class))).willAnswer(inv -> inv.getArgument(0));
 
         orderService.createOrder(UID, request(1));
@@ -403,50 +413,47 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("cancelOrder: 본인 주문이면 CANCELLED가 되고 재고가 주문 수량만큼 복구된다")
+    @DisplayName("cancelOrder: 본인 주문이면 CANCELLED가 되고 재고 복구 쿼리를 주문 수량만큼 호출한다")
     void cancelOrder_owner_cancelsAndRestoresStock() {
         Order order = orderOf(UID, 10, OrderStatus.ORDER_CREATED);
         given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
-        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(order.getGroupBuying()));
+        given(groupBuyingRepository.releaseStockIfPossible(GID, 1)).willReturn(1);
 
         OrderCancelResponse result = orderService.cancelOrder(UID, 10L);
 
         assertThat(result.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(result.getCancelledAt()).isNotNull();
-        assertThat(order.getGroupBuying().getQtySold()).isEqualTo(9);
+        verify(groupBuyingRepository).releaseStockIfPossible(GID, 1);
     }
 
     @Test
-    @DisplayName("cancelOrder: 주문 행을 먼저, 공동구매 행을 그 다음에 잠그고(주문 → 공동구매), 잠금 없는 findByOid는 쓰지 않는다")
-    void cancelOrder_locksOrderThenGroupBuying() {
+    @DisplayName("cancelOrder: 주문 행을 먼저 잠그고 그 다음에 재고 복구 쿼리를 호출하며, 잠금 없는 findByOid와 공동구매 조회는 쓰지 않는다")
+    void cancelOrder_locksOrderThenReleasesStock() {
         Order order = orderOf(UID, 10, OrderStatus.ORDER_CREATED);
         given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
-        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(order.getGroupBuying()));
+        given(groupBuyingRepository.releaseStockIfPossible(GID, 1)).willReturn(1);
 
         orderService.cancelOrder(UID, 10L);
 
         InOrder inOrder = inOrder(orderRepository, groupBuyingRepository);
         inOrder.verify(orderRepository).findByOidOnPessimisticLock(10L);
-        inOrder.verify(groupBuyingRepository).findByIdOnPessimisticLock(GID);
+        inOrder.verify(groupBuyingRepository).releaseStockIfPossible(GID, 1);
         verify(orderRepository, never()).findByOid(any());
+        verify(groupBuyingRepository, never()).findById(any());
     }
 
     @Test
-    @DisplayName("cancelOrder: 재고 복구는 잠금 조회가 돌려준 공동구매 객체에 한다")
-    void cancelOrder_releasesStockOnLockedGroupBuying() {
+    @DisplayName("cancelOrder: 재고 복구 쿼리가 0행이면(판매 수량보다 많이 되돌리려는 정합성 위반) IllegalStateException")
+    void cancelOrder_releaseAffectsNoRow_throwsIllegalState() {
         Order order = orderOf(UID, 10, OrderStatus.ORDER_CREATED);
-        GroupBuying locked = groupBuying(100, 10, LocalDateTime.now().minusHours(1), LocalDateTime.now().plusHours(1));
         given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
-        given(groupBuyingRepository.findByIdOnPessimisticLock(GID)).willReturn(Optional.of(locked));
+        given(groupBuyingRepository.releaseStockIfPossible(GID, 1)).willReturn(0);
 
-        orderService.cancelOrder(UID, 10L);
-
-        assertThat(locked.getQtySold()).isEqualTo(9);
-        assertThat(order.getGroupBuying().getQtySold()).isEqualTo(10);   // 잠그지 않고 읽은 낡은 객체는 건드리지 않는다
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
-    @DisplayName("cancelOrder: 이미 처리된 주문이면 ALREADY_PROCESSED_ORDER이고 재고는 복구되지 않는다 (순서 검증)")
+    @DisplayName("cancelOrder: 이미 처리된 주문이면 ALREADY_PROCESSED_ORDER이고 재고 복구 쿼리를 호출하지 않는다")
     void cancelOrder_alreadyProcessed_throwsAndStockUntouched() {
         Order cancelled = orderOf(UID, 10, OrderStatus.CANCELLED);
         Order paid = orderOf(UID, 10, OrderStatus.PAYMENT_COMPLETED);
@@ -455,9 +462,7 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
         assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.ALREADY_PROCESSED_ORDER);
 
-        assertThat(cancelled.getGroupBuying().getQtySold()).isEqualTo(10);
-        assertThat(paid.getGroupBuying().getQtySold()).isEqualTo(10);
-        verify(groupBuyingRepository, never()).findByIdOnPessimisticLock(any());   // 거절할 주문은 공동구매를 잠그지 않는다
+        verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
     }
 
     @Test
@@ -469,8 +474,7 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
-        assertThat(order.getGroupBuying().getQtySold()).isEqualTo(10);
-        verify(groupBuyingRepository, never()).findByIdOnPessimisticLock(any());
+        verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
     }
 
     @Test
@@ -479,7 +483,7 @@ class OrderServiceTest {
         given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESOURCE_NOT_FOUND);
-        verify(groupBuyingRepository, never()).findByIdOnPessimisticLock(any());
+        verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
     }
 
     // ---- cancelExpiredOrders (id 목록 조회 + 건별 취소) ----

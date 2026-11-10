@@ -1,7 +1,5 @@
 package com.groupbuying.domain.groupbuying;
 
-import com.groupbuying.common.exception.BusinessException;
-import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.product.Product;
 import com.groupbuying.domain.seller.Seller;
 import jakarta.persistence.*;
@@ -85,16 +83,5 @@ public class GroupBuying {
 
     public int remainingQty(){
         return qtyLimited - qtySold;
-    }
-
-    public void reserveStock(int qty){
-        if(qty > remainingQty()) throw new BusinessException(ErrorCode.OUT_OF_STOCK);
-        else if(qty < 1) throw new IllegalArgumentException();
-        qtySold += qty;
-    }
-    public void releaseStock(int qty){
-        if(qty < 1)  throw new IllegalArgumentException();
-        else if(qty > qtySold) throw new IllegalStateException();
-        qtySold -= qty;
     }
 }

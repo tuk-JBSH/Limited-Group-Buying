@@ -1,16 +1,14 @@
 package com.groupbuying.domain.groupbuying;
 
-import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 
 @Repository
 public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> {
@@ -19,10 +17,6 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
     @Query(countQuery = "SELECT COUNT(gb) FROM GroupBuying gb",
             value =  "SELECT gb FROM GroupBuying gb join fetch gb.product join fetch gb.seller")
     Page<GroupBuying> findAllWithProductAndSeller(Pageable pageable);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT gb FROM GroupBuying gb WHERE gb.gid=:gid")
-    Optional<GroupBuying> findByIdOnPessimisticLock(@Param("gid") Long gid);
 
     @Query(countQuery =
             """
@@ -70,4 +64,21 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
                     WHERE gb.endAt <= :now
                     """)
     Page<GroupBuying> findAllWithEnded(@Param("now") LocalDateTime now, Pageable pageable);
+
+    // 재고 차감(예약)
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE GroupBuying gb
+            SET gb.qtySold = gb.qtySold + :qty WHERE gb.gid = :gid and gb.qtySold + :qty <= gb.qtyLimited
+           """)
+    int reserveStockIfAvailable(@Param("gid") Long gid, @Param("qty") int qty);
+
+    // 재고 복구
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE GroupBuying gb
+            SET gb.qtySold = gb.qtySold - :qty WHERE gb.gid = :gid and gb.qtySold >= :qty
+           """)
+    int releaseStockIfPossible(@Param("gid") Long gid, @Param("qty") int qty);
+
 }
