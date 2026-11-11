@@ -11,6 +11,7 @@
 #
 # 사용법: load-tests/run_race.sh <jar> <라벨> [재고=100] [구매자수=1000] [측정횟수=5]
 # 앱 설정은 환경변수로 바꿀 수 있다(예: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=50, SERVER_TOMCAT_THREADS_MAX=400).
+# K6_SCRIPT=payment_race.js, SEED_ORDERS=200처럼 다른 시나리오와 결제 전 주문 시드를 지정할 수 있다.
 # SAMPLE_LOCKS=1을 붙이면 DB의 최대 동시 트랜잭션 수와 최대 락 대기 수도 출력한다.
 # 결과: load-tests/results/<라벨>_run<번호>.json (번호 0은 워밍업, git에는 올리지 않음)
 set -u
@@ -45,12 +46,14 @@ sample_start() {
 }
 
 for r in $(seq 0 "$RUNS"); do
-  (echo "SET @stock=$STOCK; SET @buyers=$BUYERS;"; cat "$ROOT/load-tests/seed.sql") | $MYSQL 2>/dev/null
+  (echo "SET @stock=$STOCK; SET @buyers=$BUYERS; SET @orders=${SEED_ORDERS:-0};"; cat "$ROOT/load-tests/seed.sql") | $MYSQL 2>/dev/null
   if [ "${SAMPLE_LOCKS:-0}" = "1" ]; then SAMPLE_FILE="$WORK/sample_$r.txt"; SPID=$(sample_start "$SAMPLE_FILE"); fi
   BASE_URL=http://localhost:8080 VUS=$BUYERS GID=1 FIRST_BUYER_UID=2 \
     RESULT_FILE="$ROOT/load-tests/results/${LABEL}_run${r}.json" \
-    "$K6" run --quiet "$ROOT/load-tests/order_concurrency_test.js" 2>&1 | grep RESULT | sed "s/^/[$LABEL run$r] /"
+    "$K6" run --quiet "$ROOT/load-tests/${K6_SCRIPT:-order_concurrency_test.js}" 2>&1 | grep RESULT | sed "s/^/[$LABEL run$r] /"
   $MYSQL -N -e "SELECT CONCAT('DB: 저장된 주문=', (SELECT COUNT(*) FROM orders), ', qty_sold=', (SELECT qty_sold FROM group_buying WHERE gid=1), ', 재고=', (SELECT qty_limited FROM group_buying WHERE gid=1));" 2>/dev/null \
+    | sed "s/^/[$LABEL run$r] /"
+  $MYSQL -N -e "SELECT CONCAT('DB: 결제 SUCCESS=', (SELECT COUNT(*) FROM payment WHERE status='SUCCESS'), ', PENDING=', (SELECT COUNT(*) FROM payment WHERE status='PENDING'), ', FAILED=', (SELECT COUNT(*) FROM payment WHERE status='FAILED'), ', 주문 PAYMENT_COMPLETED=', (SELECT COUNT(*) FROM orders WHERE order_status='PAYMENT_COMPLETED'));" 2>/dev/null \
     | sed "s/^/[$LABEL run$r] /"
   if [ "${SAMPLE_LOCKS:-0}" = "1" ]; then
     kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null

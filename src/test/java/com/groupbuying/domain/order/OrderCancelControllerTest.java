@@ -4,6 +4,9 @@ import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.domain.groupbuying.GroupBuyingStatus;
+import com.groupbuying.domain.payment.Payment;
+import com.groupbuying.domain.payment.PaymentRepository;
+import com.groupbuying.domain.payment.PgProvider;
 import com.groupbuying.domain.product.Product;
 import com.groupbuying.domain.product.ProductCategory;
 import com.groupbuying.domain.product.ProductRepository;
@@ -55,6 +58,8 @@ class OrderCancelControllerTest {
     private JwtTokenProvider jwtTokenProvider;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private PaymentRepository paymentRepository;
 
     private Seller seller;
     private Product product;
@@ -243,5 +248,22 @@ class OrderCancelControllerTest {
                 .andExpect(jsonPath("$.data.oid").value(org.hamcrest.Matchers.not(firstOid.intValue())));
         assertThat(qtySoldOf(groupBuying)).isEqualTo(11);
         assertThat(orderRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("결제가 진행 중(PENDING 결제 있음)인 주문은 취소할 수 없다: 409 PAYMENT_IN_PROGRESS, 상태·재고 불변")
+    void cancel_paymentInProgress_returns409AndUnchanged() throws Exception {
+        User buyer = saveUser("buyer@abc.com");
+        GroupBuying groupBuying = ongoing(100, 10);
+        Order order = saveOrder(buyer, groupBuying, OrderStatus.ORDER_CREATED);
+        paymentRepository.save(Payment.builder().order(order).amount(99000).requestedAt(LocalDateTime.now())
+                .pgProvider(PgProvider.LOSS_PAYMENTS).build());
+
+        cancel(bearer(buyer), String.valueOf(order.getOid()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.PAYMENT_IN_PROGRESS.name()));
+
+        assertThat(reload(order).getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+        assertThat(qtySoldOf(groupBuying)).isEqualTo(10);
     }
 }

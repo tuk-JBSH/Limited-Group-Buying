@@ -2,6 +2,9 @@ package com.groupbuying.domain.order;
 
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
+import com.groupbuying.domain.payment.Payment;
+import com.groupbuying.domain.payment.PaymentRepository;
+import com.groupbuying.domain.payment.PgProvider;
 import com.groupbuying.domain.product.Product;
 import com.groupbuying.domain.product.ProductCategory;
 import com.groupbuying.domain.product.ProductRepository;
@@ -43,6 +46,8 @@ class OrderExpirationServiceTest {
     private ProductRepository productRepository;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private PaymentRepository paymentRepository;
 
     private User buyer;
     private Seller seller;
@@ -187,5 +192,22 @@ class OrderExpirationServiceTest {
         groupBuying(10);
 
         assertThat(orderService.cancelExpiredOrders(NOW)).isZero();
+    }
+
+    @Test
+    @DisplayName("결제가 진행 중(PENDING 결제 있음)인 만료 주문은 취소하지 않고 건너뛰며, 결제 없는 만료 주문만 취소한다")
+    void paymentInProgress_isSkipped() {
+        GroupBuying groupBuying = groupBuying(10);
+        Order inProgress = order(groupBuying, NOW.minusMinutes(1), OrderStatus.ORDER_CREATED);
+        Order plain = order(groupBuying, NOW.minusMinutes(1), OrderStatus.ORDER_CREATED);
+        paymentRepository.save(Payment.builder().order(inProgress).amount(99000).requestedAt(NOW.minusMinutes(2))
+                .pgProvider(PgProvider.LOSS_PAYMENTS).build());
+
+        int count = orderService.cancelExpiredOrders(NOW);
+
+        assertThat(count).isEqualTo(1);
+        assertThat(reload(inProgress).getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+        assertThat(reload(plain).getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(qtySoldOf(groupBuying)).isEqualTo(9);   // 건너뛴 주문의 재고는 복구하지 않는다
     }
 }

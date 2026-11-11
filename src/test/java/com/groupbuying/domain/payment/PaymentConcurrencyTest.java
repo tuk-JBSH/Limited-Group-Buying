@@ -199,7 +199,7 @@ class PaymentConcurrencyTest {
     }
 
     @Test
-    @DisplayName("P1. 같은 주문에 결제 요청 20개가 동시에 들어와도 PG는 한 번만 호출되고 성공 결제는 한 건이다")
+    @DisplayName("P1. 같은 주문에 결제 요청 20개가 동시에 들어와도 PG는 한 번만 호출되고 성공 결제는 한 건이다 (나머지는 진행 중 409 또는 기존 결제 200)")
     void sameOrderPaidConcurrently_mustApproveOnce() throws Exception {
         pgSucceedsSlowly();
         setQtySold(1);
@@ -221,7 +221,9 @@ class PaymentConcurrencyTest {
 
         assertThat(pgCalls.get()).as("PG가 이중 승인됐다. " + report).isEqualTo(1);
         assertThat(successPayments).as("성공 결제가 한 건이 아니다. " + report).isEqualTo(1);
-        assertThat(result.keySet()).as("예상 밖 결과. " + report).allMatch(k -> k.equals("201") || k.equals("200"));
+        // PG 호출은 트랜잭션 밖이라 앞 요청이 끝나기 전의 요청은 409(진행 중), 끝난 뒤의 요청은 200(기존 결제)이다.
+        assertThat(result.keySet()).as("예상 밖 결과. " + report)
+                .allMatch(k -> k.equals("201") || k.equals("200") || k.equals("PAYMENT_IN_PROGRESS"));
         assertThat(result.get("201")).as(report).isEqualTo(1);
         assertThat(status).as(report).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
     }

@@ -488,7 +488,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 취소할 수 없는 상태 (ALREADY_PROCESSED_ORDER, 이미 결제 완료되었거나 취소된 주문)
+          description: 취소할 수 없는 상태 (ALREADY_PROCESSED_ORDER, 이미 결제 완료되었거나 취소된 주문) 또는 결제 진행 중 (PAYMENT_IN_PROGRESS)
           content:
             application/json:
               schema:
@@ -538,7 +538,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 이미 처리 완료되었거나 취소된 주문 (ALREADY_PROCESSED_ORDER)
+          description: 이미 처리 완료되었거나 취소된 주문 (ALREADY_PROCESSED_ORDER) 또는 같은 주문의 결제가 진행 중 (PAYMENT_IN_PROGRESS)
           content:
             application/json:
               schema:

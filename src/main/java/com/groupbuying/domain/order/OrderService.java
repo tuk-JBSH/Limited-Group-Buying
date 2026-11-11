@@ -7,6 +7,9 @@ import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.domain.groupbuying.GroupBuyingStatus;
 import com.groupbuying.domain.order.dto.*;
+import com.groupbuying.domain.payment.Payment;
+import com.groupbuying.domain.payment.PaymentRepository;
+import com.groupbuying.domain.payment.PaymentStatus;
 import com.groupbuying.domain.user.User;
 import com.groupbuying.domain.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -30,9 +33,10 @@ public class OrderService {
     private final GroupBuyingRepository groupBuyingRepository;
     private final UserRepository userRepository;
     private final ExpiredOrderCanceller expiredOrderCanceller;
+    private final PaymentRepository paymentRepository;
+
     private static final List<OrderStatus> ACTIVE_STATUSES =
             List.of(OrderStatus.ORDER_CREATED, OrderStatus.PAYMENT_COMPLETED);
-
     private static final int MAX_PER_QUANTITY = 1;
 
     @Transactional
@@ -99,6 +103,11 @@ public class OrderService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (!order.getUser().getUid().equals(uid)) {
             throw new BusinessException(ErrorCode.FORBIDDEN_ACCESS);
+        }
+        boolean isPendingExist = paymentRepository
+                .existsByOrderOidAndStatus(order.getOid(), PaymentStatus.PENDING);
+        if(isPendingExist){
+            throw new BusinessException(ErrorCode.PAYMENT_IN_PROGRESS);
         }
 
         LocalDateTime now = LocalDateTime.now();
