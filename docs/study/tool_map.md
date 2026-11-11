@@ -29,3 +29,9 @@
 | 문자열 길이 제한 | `@Size(min, max)` | 위와 동일 | `@Min`은 숫자 값 비교이므로 길이에는 `@Size` |
 | 이메일 형식 검사 | `@Email` | 위와 동일 | `null`/`""`은 통과하므로 필수는 `@NotBlank`와 함께 |
 | 정규식: 문자열 어딘가에 조건이 있는지 | `(?=.*[A-Za-z])` 처럼 `(?=…)` 겹치기 + 끝에 `.*` | 정규식 문법 | `(?=…)`는 글자를 읽지 않고 조건만 확인. `matches()`는 전체를 읽어야 하므로 끝에 `.*` 필요 |
+| 외부 호출(PG)을 기다리는 동안 DB 커넥션을 쥐지 않기 | 트랜잭션 분리(별도 빈의 `@Transactional` 메서드 + 조율자) **그리고** `spring.jpa.open-in-view: false` | `org.springframework.transaction.annotation.Transactional` / `starter-data-jpa` 설정 | 트랜잭션을 PG 앞에서 끊어도 OSIV가 켜져 있으면 커넥션이 요청 끝까지 잡힌다. 둘 다 해야 효과(`docs/study/osiv.md`) |
+| 같은 클래스 안에서 메서드마다 트랜잭션 나누기 | 별도 빈으로 분리 | Spring AOP 프록시 | 같은 클래스 안의 호출(자기 호출)은 프록시를 거치지 않아 `@Transactional`이 적용되지 않음 |
+| 동시에 하나만 처리되게 행을 잠그기 | `@Lock(PESSIMISTIC_WRITE)` + `@Query` | `org.springframework.data.jpa.repository.Lock`, `jakarta.persistence.LockModeType` | `SELECT ... FOR UPDATE`. 잠금 읽기가 트랜잭션의 첫 조회여야 이후 일반 조회가 최신 상태를 본다 |
+| 재고처럼 값을 안전하게 늘리고 줄이기 | 조건부 증감 `UPDATE` + `@Modifying` | `org.springframework.data.jpa.repository.Modifying` | 한 문장으로 확인과 갱신을 함께 해서 락 구간이 짧고, 영향받은 행 수(0/1)로 성공을 판정 |
+| 부하를 걸어 응답 시간·오류를 재기 | k6 (`per-vu-iterations`, `constant-vus`, `thresholds`) | k6 실행 파일 / `load-tests/*.js` | 동시 요청 수를 정확히 통제하고 백분위를 얻음(`docs/study/k6_guide.md`) |
+| DB에서 락 대기 중인 트랜잭션 수 보기 | `information_schema.INNODB_TRX` | MySQL 기본 제공 | `trx_state = 'LOCK WAIT'`로 줄 선 요청 수를 셈 |
