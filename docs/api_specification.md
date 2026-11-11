@@ -509,7 +509,7 @@
   "error": null
 }
 ```
-* **인증·규칙 (2026-11-03 확정):** JWT 필요. 본인 주문만 취소할 수 있다(타인 주문 `403 FORBIDDEN_ACCESS`, 없는 `oid` `404 RESOURCE_NOT_FOUND`). **`ORDER_CREATED`만 취소할 수 있으며 `PAYMENT_COMPLETED`·`CANCELLED` 주문은 `409 ALREADY_PROCESSED_ORDER`** (Rule-ORD-03 상태 불변성). 취소하면 상태를 `CANCELLED`로 바꾸고 `orders.cancelled_at`에 취소 시각을 저장하며, 같은 트랜잭션에서 공동구매의 `qty_sold`를 주문 수량만큼 되돌린다(재고 복구). 응답의 `cancelledAt`은 저장된 값이다.
+* **인증·규칙 (2026-11-03 확정):** JWT 필요. 본인 주문만 취소할 수 있다(타인 주문 `403 FORBIDDEN_ACCESS`, 없는 `oid` `404 RESOURCE_NOT_FOUND`). **`ORDER_CREATED`만 취소할 수 있으며 `PAYMENT_COMPLETED`·`CANCELLED` 주문은 `409 ALREADY_PROCESSED_ORDER`** (Rule-ORD-03 상태 불변성). **그 주문에 결제가 진행 중(`PENDING` 결제)이면 `409 PAYMENT_IN_PROGRESS`** (PG 응답을 기다리는 동안 취소하면 승인된 결제와 취소된 주문이 어긋나므로, 결제가 끝난 뒤 다시 요청해야 한다). 취소하면 상태를 `CANCELLED`로 바꾸고 `orders.cancelled_at`에 취소 시각을 저장하며, 같은 트랜잭션에서 공동구매의 `qty_sold`를 주문 수량만큼 되돌린다(재고 복구). 응답의 `cancelledAt`은 저장된 값이다.
 * **실패 응답:** `401 UNAUTHORIZED`, `403 FORBIDDEN_ACCESS`, `404 RESOURCE_NOT_FOUND`, `409 ALREADY_PROCESSED_ORDER`
 * **만료 자동 취소 (Rule-ORD-02, 2026-11-03 확정):** 서버가 일정 간격(가정값 1분)마다 `ORDER_CREATED`이면서 `expires_at`이 지난 주문을 찾아 위 취소와 같은 규칙으로 `CANCELLED` 처리하고 재고를 복구한다. 따라서 만료 후 취소까지 최대 한 간격만큼 지연될 수 있다. 사용자 취소와 만료 처리가 같은 주문을 동시에 건드리는 경우는 이번 단계에서는 상태 확인으로만 막고(이미 `CANCELLED`면 건너뜀), 락을 통한 정리는 S8에서 다룬다.
 
@@ -546,11 +546,11 @@
 }
 ```
 * **인증·검증 (2026-11-04 확정, 범위는 가정값):** JWT 필요, 본인 주문만 결제할 수 있다. `oid` 필수·1 이상, `amount` 필수·1 이상, `pgProvider` 필수이며 허용값은 `LOSS_PAYMENTS`, `CACAO_PAY`(그 외 값은 `400 INVALID_INPUT`). 응답 키는 요청과 같은 `pgProvider`로 통일한다(이전 초안의 `pg`는 사용하지 않음). 저장소 컬럼은 `pg_provider`이다.
-* **서비스 확인 순서:** ① 주문 존재(`404 RESOURCE_NOT_FOUND`) ② 본인 주문(`403 FORBIDDEN_ACCESS`) ③ 이 주문에 이미 `SUCCESS` 결제가 있으면 새로 요청하지 않고 **기존 결제를 `200 OK`로 반환**(NFR-ACC-03 멱등) ④ 주문 상태가 `ORDER_CREATED`가 아니면 `409 ALREADY_PROCESSED_ORDER` ⑤ 현재 시각이 `expiresAt` 이후이거나 같으면(`now ≥ expiresAt`, 만료 배치와 같은 기준) `400 ORDER_EXPIRED` (주문은 만료 배치가 취소하며 여기서는 건드리지 않음) ⑥ `amount`가 주문 `totalAmount`와 다르면 `400 PAYMENT_AMOUNT_MISMATCH` (⑤, ⑥은 PG 호출 전에 거절하며 결제 기록을 만들지 않음) ⑦ 결제를 `PENDING`으로 저장(`requestedAt`)한 뒤 PG에 승인을 요청한다.
-* **PG 결과 처리:** 승인되면 결제를 `SUCCESS`(`txid`, `approvedAt` 기록)로, 주문을 `PAYMENT_COMPLETED`로 바꾸고 `201`로 응답한다. PG 통신 실패·타임아웃·거절이면 결제를 `FAILED`로 기록하고, 요구사항 §2.4에 따라 **주문을 취소(`CANCELLED`)하고 재고를 복구**한 뒤(S6-c의 취소 규칙 재사용) `502 PG_SERVICE_UNAVAILABLE`로 응답한다. 이 실패 기록과 보상은 응답이 오류여도 **저장되어야 한다**(오류 응답 때문에 롤백되지 않게 한다). 실패한 주문은 다시 주문해야 한다.
-* **PG 연동(학습용 범위):** 실제 PG가 없으므로 `PaymentGateway` 인터페이스 뒤에 가짜 구현을 두고, 테스트에서 성공·실패·지연을 흉내 낸다. 외부 호출이 DB 트랜잭션 안에서 일어나 커넥션을 오래 점유하는 문제는 S8에서 관측한다.
-* **실패 응답:** `400 INVALID_INPUT`, `400 ORDER_EXPIRED`, `400 PAYMENT_AMOUNT_MISMATCH`, `401 UNAUTHORIZED`, `403 FORBIDDEN_ACCESS`, `404 RESOURCE_NOT_FOUND`, `409 ALREADY_PROCESSED_ORDER`, `502 PG_SERVICE_UNAVAILABLE`
-* **참고(동시성):** 같은 주문에 대한 동시 결제 요청의 이중 승인과, 결제와 만료 배치·사용자 취소의 경합은 락 없이는 막을 수 없다. 이번 단계는 상태 확인으로만 막고 S8에서 재현·해결한다.
+* **서비스 확인 순서:** ① 주문 존재(`404 RESOURCE_NOT_FOUND`) ② 본인 주문(`403 FORBIDDEN_ACCESS`) ③ 이 주문에 이미 `SUCCESS` 결제가 있으면 새로 요청하지 않고 **기존 결제를 `200 OK`로 반환**(NFR-ACC-03 멱등) ③-1 이 주문에 **결제가 진행 중**(PG 응답을 기다리는 `PENDING` 결제)이면 `409 PAYMENT_IN_PROGRESS`(같은 주문의 이중 승인 방지, 진행 중인 결제가 끝난 뒤에는 ③에 따라 `200`) ④ 주문 상태가 `ORDER_CREATED`가 아니면 `409 ALREADY_PROCESSED_ORDER` ⑤ 현재 시각이 `expiresAt` 이후이거나 같으면(`now ≥ expiresAt`, 만료 배치와 같은 기준) `400 ORDER_EXPIRED` (주문은 만료 배치가 취소하며 여기서는 건드리지 않음) ⑥ `amount`가 주문 `totalAmount`와 다르면 `400 PAYMENT_AMOUNT_MISMATCH` (⑤, ⑥은 PG 호출 전에 거절하며 결제 기록을 만들지 않음) ⑦ 결제를 `PENDING`으로 저장(`requestedAt`)하고 **그 트랜잭션을 커밋한 뒤** PG에 승인을 요청한다(PG를 기다리는 동안 DB 커넥션과 주문 행 락을 쥐지 않는다). PG 응답이 오면 새 트랜잭션에서 결과를 반영한다.
+* **PG 결과 처리:** 승인되면 결제를 `SUCCESS`(`txid`, `approvedAt` 기록)로, 주문을 `PAYMENT_COMPLETED`로 바꾸고 `201`로 응답한다. PG 통신 실패·타임아웃·거절이면 결제를 `FAILED`로 기록하고, 요구사항 §2.4에 따라 **주문을 취소(`CANCELLED`)하고 재고를 복구**한 뒤(S6-c의 취소 규칙 재사용) `502 PG_SERVICE_UNAVAILABLE`로 응답한다. 이 실패 기록과 보상은 응답이 오류여도 **저장되어야 한다**(별도의 트랜잭션에서 커밋한 뒤 오류로 응답하므로 롤백되지 않는다). 실패한 주문은 다시 주문해야 한다.
+* **PG 연동(학습용 범위):** 실제 PG가 없으므로 `PaymentGateway` 인터페이스 뒤에 가짜 구현을 두고, 테스트에서 성공·실패·지연을 흉내 낸다. **PG 호출은 DB 트랜잭션 밖에서 한다(2026-11-11, S8).** 결제 요청은 ①~⑦ 검증과 `PENDING` 저장(트랜잭션 1) → PG 호출(트랜잭션 없음) → 결과 반영(트랜잭션 2: 성공이면 결제 `SUCCESS`·주문 `PAYMENT_COMPLETED`, 실패면 결제 `FAILED`·주문 취소·재고 복구)으로 나뉜다. `PENDING` 결제가 "결제 진행 중" 표시이며, 진행 중인 동안에는 같은 주문의 결제 재요청, 사용자 취소, 만료 배치가 이 표시를 존중한다(아래 참고). 서버가 트랜잭션 1 이후 응답 전에 죽으면 `PENDING`이 남을 수 있고, 이를 PG의 실제 승인 여부와 맞춰 정리하는 보정은 이번 범위가 아니다.
+* **실패 응답:** `400 INVALID_INPUT`, `400 ORDER_EXPIRED`, `400 PAYMENT_AMOUNT_MISMATCH`, `401 UNAUTHORIZED`, `403 FORBIDDEN_ACCESS`, `404 RESOURCE_NOT_FOUND`, `409 ALREADY_PROCESSED_ORDER`, `409 PAYMENT_IN_PROGRESS`, `502 PG_SERVICE_UNAVAILABLE`
+* **동시성(2026-11-11 확정, S8):** 같은 주문의 동시 결제 요청은 하나만 PG를 호출하고 나머지는 `409 PAYMENT_IN_PROGRESS`(진행 중) 또는 이미 끝난 뒤라면 `200`(기존 결제)을 받는다. 결제가 진행 중인 주문은 사용자 취소가 `409 PAYMENT_IN_PROGRESS`이고 만료 배치는 그 주문을 건너뛴다(결제가 끝나면 주문이 `PAYMENT_COMPLETED` 또는 `CANCELLED`가 된다). 주문 행 잠금과 재고 증감 `UPDATE`로 결제·취소·만료의 경합을 막는다(`docs/troubleshooting/level_1.md`).
 
 ### 5.2 [GET] 결제 내역 상세 조회
 * **Endpoint:** `GET /api/v1/payments/{paymentId}`
@@ -583,6 +583,7 @@
 | **400 Bad Request** | `INVALID_PERIOD` | "현재 공동구매 판매 기간이 아닙니다." | 오픈 이전(`start_at` 미도달) 또는 마감(`end_at` 경과) 시 주문 |
 | **400 Bad Request** | `EXCEEDED_MAX_QUANTITY` | "1인당 최대 구매 가능 수량을 초과했습니다." | 인당 구매 제한 수량 초과 주문 |
 | **400 Bad Request** | `ORDER_EXPIRED` | "결제 시간이 초과되어 주문이 취소되었습니다." | 결제 요청 시 주문 유효시간(`expires_at`) 만료됨 |
+| **409 Conflict** | `PAYMENT_IN_PROGRESS` | "이미 결제가 진행 중입니다." | 같은 주문에 PG 응답을 기다리는 결제가 있는 동안의 결제 재요청·사용자 취소 |
 | **409 Conflict** | `ALREADY_PROCESSED_ORDER`| "이미 완료되었거나 취소된 주문입니다." | 상태 불변성 위반 (이미 `PAYMENT_COMPLETED` 또는 `CANCELLED`된 주문에 재요청) |
 | **400 Bad Request** | `PAYMENT_AMOUNT_MISMATCH`| "주문 금액과 결제 요청 금액이 일치하지 않습니다." | 주문 `totalAmount`와 결제 `amount` 불일치 |
 | **502 Bad Gateway** | `PG_SERVICE_UNAVAILABLE` | "결제 대행사 응답 지연으로 결제에 실패했습니다." | 외부 PG 통신 실패 또는 타임아웃 |

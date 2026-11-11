@@ -3,6 +3,9 @@ spring:
     name: limited-group-buying
 
   jpa:
+    # OSIV(Open Session In View)를 끈다: 켜져 있으면 HTTP 요청이 끝날 때까지 DB 커넥션을 쥐어서, 트랜잭션 밖에서 PG를 기다려도
+    # 커넥션이 반납되지 않는다(docs/troubleshooting/level_1.md Case 8). 지연 로딩은 서비스 트랜잭션 안에서 끝낸다.
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: true
