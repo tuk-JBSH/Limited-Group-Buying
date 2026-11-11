@@ -2,6 +2,8 @@ package com.groupbuying.domain.order;
 
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
+import com.groupbuying.domain.payment.PaymentRepository;
+import com.groupbuying.domain.payment.PaymentStatus;
 import com.groupbuying.domain.user.User;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,8 @@ class ExpiredOrderCancellerTest {
     private OrderRepository orderRepository;
     @Mock
     private GroupBuyingRepository groupBuyingRepository;
+    @Mock
+    private PaymentRepository paymentRepository;
     @InjectMocks
     private ExpiredOrderCanceller canceller;
 
@@ -164,5 +168,20 @@ class ExpiredOrderCancellerTest {
 
         assertThatThrownBy(() -> canceller.cancelIfExpired(OID, order.getExpiresAt().plusSeconds(1)))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("결제가 진행 중(PENDING 결제 있음)이면 만료됐어도 취소하지 않고 false로 건너뛴다 (결제가 끝나면 다음 주기에 정리된다)")
+    void pendingPayment_isSkipped() {
+        Order order = order(OrderStatus.ORDER_CREATED);
+        given(orderRepository.findByOidOnPessimisticLock(OID)).willReturn(Optional.of(order));
+        given(paymentRepository.existsByOrderOidAndStatus(OID, PaymentStatus.PENDING)).willReturn(true);
+
+        boolean result = canceller.cancelIfExpired(OID, order.getExpiresAt().plusMinutes(1));
+
+        assertThat(result).isFalse();
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+        assertThat(order.getCancelledAt()).isNull();
+        verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
     }
 }

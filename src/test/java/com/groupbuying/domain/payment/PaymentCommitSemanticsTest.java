@@ -24,9 +24,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,6 +56,8 @@ class PaymentCommitSemanticsTest {
     private SellerRepository sellerRepository;
     @Autowired
     private ProductRepository productRepository;
+    @Autowired
+    private com.groupbuying.domain.order.OrderService orderService;
     @MockitoBean
     private PaymentGateway paymentGateway;
 
@@ -164,5 +168,51 @@ class PaymentCommitSemanticsTest {
 
         assertThat(paymentCount()).isEqualTo(1);
         assertThat(qtySold()).isEqualTo(9);
+    }
+
+    @Test
+    @DisplayName("PG를 호출하는 동안에는 트랜잭션이 없고(DB 커넥션을 쥐지 않는다), 이미 PENDING 결제가 커밋돼 있으며 주문은 아직 ORDER_CREATED다")
+    void gatewayIsCalledOutsideTransaction_withCommittedPending() {
+        AtomicBoolean transactionActive = new AtomicBoolean(true);
+        AtomicBoolean pendingVisibleDuringCall = new AtomicBoolean(false);
+        AtomicBoolean orderStillCreatedDuringCall = new AtomicBoolean(false);
+        given(paymentGateway.approvePayment(any(), anyInt())).willAnswer(invocation -> {
+            transactionActive.set(TransactionSynchronizationManager.isActualTransactionActive());
+            // 테스트 스레드는 트랜잭션이 없으므로 아래 조회는 별도의 짧은 트랜잭션이다: 커밋된 값만 보인다.
+            pendingVisibleDuringCall.set(paymentRepository.existsByOrderOidAndStatus(order.getOid(), PaymentStatus.PENDING));
+            orderStillCreatedDuringCall.set(orderRepository.findById(order.getOid()).orElseThrow().getOrderStatus() == OrderStatus.ORDER_CREATED);
+            return 9876543210123L;
+        });
+
+        paymentService.requestPayment(buyer.getUid(), request(99000));
+
+        assertThat(transactionActive.get()).as("PG 호출이 트랜잭션 안에서 일어났다(커넥션을 쥔 채 PG를 기다린다)").isFalse();
+        assertThat(pendingVisibleDuringCall.get()).as("PG 호출 전에 PENDING 결제가 커밋되지 않았다").isTrue();
+        assertThat(orderStillCreatedDuringCall.get()).isTrue();
+        assertThat(reloadOrder().getOrderStatus()).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
+    }
+
+    @Test
+    @DisplayName("결제가 진행 중인 동안(PG 응답 대기) 같은 주문의 취소는 409이고 만료 배치는 건너뛴다. 결제는 정상으로 끝난다")
+    void duringGatewayCall_cancelAndExpirationAreBlocked() {
+        java.util.concurrent.atomic.AtomicReference<String> cancelOutcome = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicInteger expiredCancelled = new java.util.concurrent.atomic.AtomicInteger(-1);
+        given(paymentGateway.approvePayment(any(), anyInt())).willAnswer(invocation -> {
+            try {
+                orderService.cancelOrder(buyer.getUid(), order.getOid());
+                cancelOutcome.set("취소됨");
+            } catch (com.groupbuying.common.exception.BusinessException e) {
+                cancelOutcome.set(e.getErrorCode().name());
+            }
+            expiredCancelled.set(orderService.cancelExpiredOrders(order.getExpiresAt().plusMinutes(10)));
+            return 9876543210123L;
+        });
+
+        paymentService.requestPayment(buyer.getUid(), request(99000));
+
+        assertThat(cancelOutcome.get()).isEqualTo("PAYMENT_IN_PROGRESS");
+        assertThat(expiredCancelled.get()).isZero();
+        assertThat(reloadOrder().getOrderStatus()).isEqualTo(OrderStatus.PAYMENT_COMPLETED);
+        assertThat(qtySold()).isEqualTo(10);
     }
 }

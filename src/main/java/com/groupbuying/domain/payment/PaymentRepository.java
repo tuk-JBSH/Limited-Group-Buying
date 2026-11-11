@@ -16,4 +16,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                         WHERE p.paymentId = :pid
             """)
     Optional<Payment> findWithOrderAndUserByPaymentId(@Param("pid") Long pid);
+
+    boolean existsByOrderOidAndStatus(Long oid, PaymentStatus status);
 }

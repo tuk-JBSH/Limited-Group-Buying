@@ -365,4 +365,21 @@ class PaymentControllerTest {
         assertThat(paymentsOf(order)).hasSize(1);
         assertThat(qtySoldOf(groupBuying)).isEqualTo(9);
     }
+
+    @Test
+    @DisplayName("이미 결제가 진행 중(PENDING 결제 있음)이면 409 PAYMENT_IN_PROGRESS이고 PG를 호출하지 않으며 결제 기록도 늘지 않는다")
+    void request_paymentInProgress_returns409() throws Exception {
+        User buyer = saveUser("buyer@abc.com");
+        Order order = freshOrder(buyer, ongoing(10));
+        paymentRepository.save(Payment.builder().order(order).amount(99000).requestedAt(LocalDateTime.now())
+                .pgProvider(PgProvider.LOSS_PAYMENTS).build());   // 다른 요청이 PG 응답을 기다리는 중
+
+        pay(bearer(buyer), body(order.getOid(), 99000))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value(ErrorCode.PAYMENT_IN_PROGRESS.name()));
+
+        verify(paymentGateway, never()).approvePayment(any(), anyInt());
+        assertThat(paymentsOf(order)).hasSize(1);
+        assertThat(reload(order).getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+    }
 }

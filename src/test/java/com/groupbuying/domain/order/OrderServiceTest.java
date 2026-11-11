@@ -4,6 +4,8 @@ import com.groupbuying.common.exception.BusinessException;
 import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
+import com.groupbuying.domain.payment.PaymentRepository;
+import com.groupbuying.domain.payment.PaymentStatus;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.order.dto.OrderCreateRequest;
 import com.groupbuying.domain.order.dto.OrderCancelResponse;
@@ -62,6 +64,8 @@ class OrderServiceTest {
     private UserRepository userRepository;
     @Mock
     private ExpiredOrderCanceller expiredOrderCanceller;
+    @Mock
+    private PaymentRepository paymentRepository;
     @InjectMocks
     private OrderService orderService;
 
@@ -475,6 +479,29 @@ class OrderServiceTest {
 
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
         verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
+    }
+
+    @Test
+    @DisplayName("cancelOrder: 결제가 진행 중(PENDING 결제 있음)이면 PAYMENT_IN_PROGRESS이고 상태·재고는 그대로다")
+    void cancelOrder_paymentInProgress_throws() {
+        Order order = orderOf(UID, 10, OrderStatus.ORDER_CREATED);
+        given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
+        given(paymentRepository.existsByOrderOidAndStatus(10L, PaymentStatus.PENDING)).willReturn(true);
+
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.PAYMENT_IN_PROGRESS);
+
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+        verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
+    }
+
+    @Test
+    @DisplayName("cancelOrder 검사 순서: 본인 확인(403)이 결제 진행 중 확인보다 먼저다 (타인의 결제 상태를 알려주지 않는다)")
+    void cancelOrder_forbidden_beforePaymentInProgress() {
+        Order order = orderOf(999L, 10, OrderStatus.ORDER_CREATED);
+        given(orderRepository.findByOidOnPessimisticLock(10L)).willReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> orderService.cancelOrder(UID, 10L)).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN_ACCESS);
+        verify(paymentRepository, never()).existsByOrderOidAndStatus(any(), any());
     }
 
     @Test

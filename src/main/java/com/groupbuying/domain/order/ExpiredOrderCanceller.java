@@ -1,6 +1,8 @@
 package com.groupbuying.domain.order;
 
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
+import com.groupbuying.domain.payment.PaymentRepository;
+import com.groupbuying.domain.payment.PaymentStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,7 @@ import java.util.Optional;
 public class ExpiredOrderCanceller {
     private final OrderRepository orderRepository;
     private final GroupBuyingRepository groupBuyingRepository;
+    private final PaymentRepository paymentRepository;
 
     @Transactional
     public boolean cancelIfExpired(Long oid, LocalDateTime now) {
@@ -23,6 +26,10 @@ public class ExpiredOrderCanceller {
         Order order = found.get();
 
         if(order.getOrderStatus() != OrderStatus.ORDER_CREATED || now.isBefore(order.getExpiresAt())){
+            return false;
+        }
+
+        if(paymentRepository.existsByOrderOidAndStatus(order.getOid(), PaymentStatus.PENDING)){
             return false;
         }
 
