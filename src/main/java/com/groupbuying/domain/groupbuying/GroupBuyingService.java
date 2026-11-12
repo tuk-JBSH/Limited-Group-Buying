@@ -22,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /*
     POST /api/v1/groupbuyings, SELLER만 호출.
@@ -110,16 +113,24 @@ public class GroupBuyingService {
         }
         Pageable pageable = PageRequest.of(page, size, Sort.by("startAt").descending());
         LocalDateTime now = LocalDateTime.now();
-        Page<GroupBuying> pages;
+        Page<Long> pages;
         switch (status) {
-            case UPCOMING -> pages = groupBuyingRepository.findAllWithUpcoming(now, pageable);
-            case ONGOING -> pages = groupBuyingRepository.findAllWithOngoing(now, pageable);
-            case SOLD_OUT -> pages = groupBuyingRepository.findAllWithSoldOut(now, pageable);
-            case ENDED -> pages = groupBuyingRepository.findAllWithEnded(now, pageable);
-            case null -> pages = groupBuyingRepository.findAllWithProductAndSeller(pageable);
+            case UPCOMING -> pages = groupBuyingRepository.findAllGidWithUpcoming(now, pageable);
+            case ONGOING -> pages = groupBuyingRepository.findAllGidWithOngoing(now, pageable);
+            case SOLD_OUT -> pages = groupBuyingRepository.findAllGidWithSoldOut(now, pageable);
+            case ENDED -> pages = groupBuyingRepository.findAllGidWithEnded(now, pageable);
+            case null -> pages = groupBuyingRepository.findAllGid(pageable);
         }
+        List<GroupBuying> gbs = groupBuyingRepository.findAllWithProductAndSellerByGidIn(pages.getContent());
+        for(GroupBuying gb : gbs) {
+            if(gb == null) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+
+        Map<Long, GroupBuying> gbByGid = gbs.stream()
+                .collect(Collectors.toMap(GroupBuying::getGid, Function.identity()));
+
         List<GroupBuyingListItemResponse> list = pages.getContent().stream()
-                .map(gb -> GroupBuyingListItemResponse.from(gb, now)).toList();
+                .map((gid)->GroupBuyingListItemResponse.from(gbByGid.get(gid), now)).toList();
 
         return PageResponse.from(pages, list);
     }

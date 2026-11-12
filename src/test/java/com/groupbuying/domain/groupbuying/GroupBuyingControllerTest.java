@@ -471,7 +471,7 @@ class GroupBuyingControllerTest {
     }
 
     @Test
-    @DisplayName("목록: 조회 쿼리 수는 건수와 무관하다 (join fetch로 N+1 방지) — 20건이어도 SELECT는 두 번(목록+카운트)")
+    @DisplayName("목록: 조회 쿼리 수는 건수와 무관하다 — 20건이어도 SELECT는 정확히 세 번(id 목록 + 건수 + id로 엔티티·상품·판매자 한 번에)")
     void list_queryCountIsConstant() throws Exception {
         SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
         Product product = saveProductHandledBy(seller.seller(), 150000);
@@ -490,6 +490,64 @@ class GroupBuyingControllerTest {
         list(token, "status=ONGOING").andExpect(jsonPath("$.data.content.length()").value(20));
 
         assertThat(statistics.getPrepareStatementCount())
-                .as("목록 + 카운트 외에 product/seller 지연 로딩 쿼리가 없어야 한다").isLessThanOrEqualTo(3);
+                .as("id 목록 + 건수 + 엔티티(join fetch) 외에 건별 조회나 지연 로딩 쿼리가 없어야 한다").isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("목록: gid 오름차순과 startAt 내림차순이 정반대여도 응답은 startAt 내림차순이다 (id로 다시 읽은 엔티티의 순서를 1단계 순서로 복원)")
+    void list_orderFollowsStartAtDesc_evenWhenGidOrderIsOpposite() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        LocalDateTime now = LocalDateTime.now();
+        // round 1이 가장 먼저 저장(gid가 가장 작음)되지만 startAt은 가장 이르다 → 정렬 결과는 round 5, 4, 3, 2, 1
+        for (int round = 1; round <= 5; round++) {
+            saveGroupBuying(seller.seller(), product, round, 0, now.minusDays(6 - round), now.plusDays(10));
+        }
+        String token = bearer(saveUser("buyer@abc.com"));
+
+        list(token, null)
+                .andExpect(jsonPath("$.data.content.length()").value(5))
+                .andExpect(jsonPath("$.data.content[0].round").value(5))
+                .andExpect(jsonPath("$.data.content[1].round").value(4))
+                .andExpect(jsonPath("$.data.content[2].round").value(3))
+                .andExpect(jsonPath("$.data.content[3].round").value(2))
+                .andExpect(jsonPath("$.data.content[4].round").value(1));
+    }
+
+    @Test
+    @DisplayName("목록: 페이지를 나눠 읽어도 정렬이 이어지고 각 페이지의 내용·건수가 맞다 (size 2)")
+    void list_paging_slicesInStartAtDescOrder() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        LocalDateTime now = LocalDateTime.now();
+        for (int round = 1; round <= 5; round++) {
+            saveGroupBuying(seller.seller(), product, round, 0, now.minusDays(6 - round), now.plusDays(10));
+        }
+        String token = bearer(saveUser("buyer@abc.com"));
+
+        list(token, "page=0&size=2")
+                .andExpect(jsonPath("$.data.content[0].round").value(5))
+                .andExpect(jsonPath("$.data.content[1].round").value(4))
+                .andExpect(jsonPath("$.data.totalElements").value(5))
+                .andExpect(jsonPath("$.data.totalPages").value(3))
+                .andExpect(jsonPath("$.data.last").value(false));
+        list(token, "page=2&size=2")
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].round").value(1))
+                .andExpect(jsonPath("$.data.last").value(true));
+    }
+
+    @Test
+    @DisplayName("목록: 범위를 넘은 페이지는 200이고 빈 목록, 건수는 그대로다 (빈 id 목록으로 엔티티를 읽지 않아도 오류 없음)")
+    void list_pageBeyondLast_returnsEmptyContent() throws Exception {
+        SellerContext seller = saveSeller("a@abc.com", "123-45-67890");
+        Product product = saveProductHandledBy(seller.seller(), 150000);
+        saveFiveStates(seller.seller(), product);
+
+        list(bearer(saveUser("buyer@abc.com")), "page=9&size=20")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(0))
+                .andExpect(jsonPath("$.data.totalElements").value(5))
+                .andExpect(jsonPath("$.data.last").value(true));
     }
 }
