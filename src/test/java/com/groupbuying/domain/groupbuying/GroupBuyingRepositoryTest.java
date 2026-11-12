@@ -65,8 +65,8 @@ class GroupBuyingRepositoryTest {
         return groupBuying.getGid();
     }
 
-    private List<Long> ids(Page<GroupBuying> page) {
-        return page.getContent().stream().map(GroupBuying::getGid).toList();
+    private List<Long> ids(Page<Long> page) {
+        return page.getContent();
     }
 
     @Test
@@ -77,9 +77,9 @@ class GroupBuyingRepositoryTest {
         Long endsNow = save(0, NOW.minusHours(1), NOW);                        // 마감 정각 → ENDED
         Long endsLater = save(0, NOW.minusHours(1), NOW.plusSeconds(1));       // 1초 뒤 마감 → ONGOING
 
-        assertThat(ids(groupBuyingRepository.findAllWithOngoing(NOW, PAGE))).containsExactlyInAnyOrder(startsNow, endsLater);
-        assertThat(ids(groupBuyingRepository.findAllWithUpcoming(NOW, PAGE))).containsExactly(startsLater);
-        assertThat(ids(groupBuyingRepository.findAllWithEnded(NOW, PAGE))).containsExactly(endsNow);
+        assertThat(ids(groupBuyingRepository.findAllGidWithOngoing(NOW, PAGE))).containsExactlyInAnyOrder(startsNow, endsLater);
+        assertThat(ids(groupBuyingRepository.findAllGidWithUpcoming(NOW, PAGE))).containsExactly(startsLater);
+        assertThat(ids(groupBuyingRepository.findAllGidWithEnded(NOW, PAGE))).containsExactly(endsNow);
     }
 
     @Test
@@ -88,8 +88,8 @@ class GroupBuyingRepositoryTest {
         Long soldOutBeforeEnd = save(100, NOW.minusHours(1), NOW.plusSeconds(1));
         Long soldOutAtEnd = save(100, NOW.minusHours(1), NOW);
 
-        assertThat(ids(groupBuyingRepository.findAllWithSoldOut(NOW, PAGE))).containsExactly(soldOutBeforeEnd);
-        assertThat(ids(groupBuyingRepository.findAllWithEnded(NOW, PAGE))).containsExactly(soldOutAtEnd);
+        assertThat(ids(groupBuyingRepository.findAllGidWithSoldOut(NOW, PAGE))).containsExactly(soldOutBeforeEnd);
+        assertThat(ids(groupBuyingRepository.findAllGidWithEnded(NOW, PAGE))).containsExactly(soldOutAtEnd);
     }
 
     @Test
@@ -98,8 +98,8 @@ class GroupBuyingRepositoryTest {
         Long almost = save(99, NOW.minusHours(1), NOW.plusHours(1));
         Long full = save(100, NOW.minusHours(1), NOW.plusHours(1));
 
-        assertThat(ids(groupBuyingRepository.findAllWithOngoing(NOW, PAGE))).containsExactly(almost);
-        assertThat(ids(groupBuyingRepository.findAllWithSoldOut(NOW, PAGE))).containsExactly(full);
+        assertThat(ids(groupBuyingRepository.findAllGidWithOngoing(NOW, PAGE))).containsExactly(almost);
+        assertThat(ids(groupBuyingRepository.findAllGidWithSoldOut(NOW, PAGE))).containsExactly(full);
     }
 
     @Test
@@ -117,11 +117,11 @@ class GroupBuyingRepositoryTest {
             }
         }
 
-        List<Long> all = ids(groupBuyingRepository.findAllWithProductAndSeller(PAGE));
-        List<Long> upcoming = ids(groupBuyingRepository.findAllWithUpcoming(NOW, PAGE));
-        List<Long> ongoing = ids(groupBuyingRepository.findAllWithOngoing(NOW, PAGE));
-        List<Long> soldOut = ids(groupBuyingRepository.findAllWithSoldOut(NOW, PAGE));
-        List<Long> ended = ids(groupBuyingRepository.findAllWithEnded(NOW, PAGE));
+        List<Long> all = ids(groupBuyingRepository.findAllGid(PAGE));
+        List<Long> upcoming = ids(groupBuyingRepository.findAllGidWithUpcoming(NOW, PAGE));
+        List<Long> ongoing = ids(groupBuyingRepository.findAllGidWithOngoing(NOW, PAGE));
+        List<Long> soldOut = ids(groupBuyingRepository.findAllGidWithSoldOut(NOW, PAGE));
+        List<Long> ended = ids(groupBuyingRepository.findAllGidWithEnded(NOW, PAGE));
 
         List<Long> union = new java.util.ArrayList<>();
         union.addAll(upcoming);
@@ -147,13 +147,14 @@ class GroupBuyingRepositoryTest {
         }
 
         for (GroupBuyingStatus status : GroupBuyingStatus.values()) {
-            Page<GroupBuying> page = switch (status) {
-                case UPCOMING -> groupBuyingRepository.findAllWithUpcoming(NOW, PAGE);
-                case ONGOING -> groupBuyingRepository.findAllWithOngoing(NOW, PAGE);
-                case SOLD_OUT -> groupBuyingRepository.findAllWithSoldOut(NOW, PAGE);
-                case ENDED -> groupBuyingRepository.findAllWithEnded(NOW, PAGE);
+            Page<Long> page = switch (status) {
+                case UPCOMING -> groupBuyingRepository.findAllGidWithUpcoming(NOW, PAGE);
+                case ONGOING -> groupBuyingRepository.findAllGidWithOngoing(NOW, PAGE);
+                case SOLD_OUT -> groupBuyingRepository.findAllGidWithSoldOut(NOW, PAGE);
+                case ENDED -> groupBuyingRepository.findAllGidWithEnded(NOW, PAGE);
             };
-            for (GroupBuying groupBuying : page.getContent()) {
+            for (Long gid : page.getContent()) {
+                GroupBuying groupBuying = groupBuyingRepository.findById(gid).orElseThrow();
                 assertThat(groupBuying.checkValidGroupBuyingStatus(NOW))
                         .as("쿼리가 %s로 분류한 건은 엔티티 계산도 %s여야 한다", status, status).isEqualTo(status);
             }
@@ -251,5 +252,83 @@ class GroupBuyingRepositoryTest {
         groupBuyingRepository.releaseStockIfPossible(gid, 5);
 
         assertThat(qtySoldOf(gid)).isEqualTo(10);
+    }
+
+    // ---- 두 단계 조회(1단계: id만 페이지로, 2단계: id 목록으로 join fetch) ----
+
+    @Test
+    @DisplayName("1단계: id 목록은 startAt 내림차순이고 페이지 크기·건수(totalElements)가 정확하다")
+    void gidPage_sortedByStartAtDesc_withTotalElements() {
+        Long oldest = save(0, NOW.minusDays(3), NOW.plusDays(1));
+        Long newest = save(0, NOW.minusHours(1), NOW.plusDays(1));
+        Long middle = save(0, NOW.minusDays(1), NOW.plusDays(1));
+
+        Page<Long> first = groupBuyingRepository.findAllGid(PageRequest.of(0, 2, Sort.by("startAt").descending()));
+        Page<Long> second = groupBuyingRepository.findAllGid(PageRequest.of(1, 2, Sort.by("startAt").descending()));
+
+        assertThat(first.getContent()).containsExactly(newest, middle);
+        assertThat(second.getContent()).containsExactly(oldest);
+        assertThat(first.getTotalElements()).isEqualTo(3);
+        assertThat(first.getTotalPages()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("1단계: 범위를 넘은 페이지는 빈 id 목록이고 건수는 그대로다")
+    void gidPage_beyondLast_isEmptyWithTotal() {
+        save(0, NOW.minusDays(1), NOW.plusDays(1));
+
+        Page<Long> page = groupBuyingRepository.findAllGid(PageRequest.of(5, 20, Sort.by("startAt").descending()));
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.getTotalElements()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("1단계 상태 조회의 건수(totalElements)는 해당 상태의 전체 건수와 같다")
+    void gidPage_totalElements_matchesStatusCount() {
+        save(0, NOW.minusDays(1), NOW.plusDays(1));       // ONGOING
+        save(0, NOW.minusDays(1), NOW.plusDays(1));       // ONGOING
+        save(100, NOW.minusDays(1), NOW.plusDays(1));     // SOLD_OUT
+        save(0, NOW.minusDays(3), NOW.minusDays(2));      // ENDED
+
+        assertThat(groupBuyingRepository.findAllGidWithOngoing(NOW, PAGE).getTotalElements()).isEqualTo(2);
+        assertThat(groupBuyingRepository.findAllGidWithSoldOut(NOW, PAGE).getTotalElements()).isEqualTo(1);
+        assertThat(groupBuyingRepository.findAllGidWithEnded(NOW, PAGE).getTotalElements()).isEqualTo(1);
+        assertThat(groupBuyingRepository.findAllGidWithUpcoming(NOW, PAGE).getTotalElements()).isZero();
+    }
+
+    @Test
+    @DisplayName("2단계: id 목록의 엔티티를 상품·판매자와 함께 읽고, 결과 순서는 id 순서와 무관하다(순서 복원은 서비스의 몫)")
+    void byGidIn_returnsEntitiesWithAssociations_inUnspecifiedOrder() {
+        Long a = save(0, NOW.minusDays(3), NOW.plusDays(1));
+        Long b = save(0, NOW.minusDays(1), NOW.plusDays(1));
+        Long c = save(0, NOW.minusHours(1), NOW.plusDays(1));
+        entityManager.flush();
+        entityManager.clear();
+
+        List<GroupBuying> found = groupBuyingRepository.findAllWithProductAndSellerByGidIn(List.of(c, a));
+
+        assertThat(found).extracting(GroupBuying::getGid).containsExactlyInAnyOrder(a, c).doesNotContain(b);
+        assertThat(entityManager.getEntityManagerFactory().getPersistenceUnitUtil().isLoaded(found.get(0), "product")).isTrue();
+        assertThat(entityManager.getEntityManagerFactory().getPersistenceUnitUtil().isLoaded(found.get(0), "seller")).isTrue();
+    }
+
+    @Test
+    @DisplayName("2단계: 빈 id 목록으로 조회해도 오류 없이 빈 결과다")
+    void byGidIn_emptyList_returnsEmpty() {
+        assertThat(groupBuyingRepository.findAllWithProductAndSellerByGidIn(List.of())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("V4: 목록용 덮는 인덱스가 (start_at, end_at, qty_sold, qty_limited) 순서로 존재한다 (지연 조인이 인덱스로 id만 읽기 위한 조건)")
+    void listIndex_existsWithExpectedColumnOrder() {
+        @SuppressWarnings("unchecked")
+        List<String> columns = entityManager.createNativeQuery("""
+                SELECT column_name FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = 'group_buying' AND index_name = 'idx_group_buying_list'
+                ORDER BY seq_in_index
+                """).getResultList();
+
+        assertThat(columns).containsExactly("start_at", "end_at", "qty_sold", "qty_limited");
     }
 }

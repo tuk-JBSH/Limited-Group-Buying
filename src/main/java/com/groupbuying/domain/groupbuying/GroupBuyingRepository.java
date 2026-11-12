@@ -9,25 +9,26 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Repository
 public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> {
     boolean existsBySellerSidAndProductPidAndRound(Long sid, Long pid, int round);
 
     @Query(countQuery = "SELECT COUNT(gb) FROM GroupBuying gb",
-            value =  "SELECT gb FROM GroupBuying gb join fetch gb.product join fetch gb.seller")
-    Page<GroupBuying> findAllWithProductAndSeller(Pageable pageable);
+            value =  "SELECT gb.gid FROM GroupBuying gb")
+    Page<Long> findAllGid(Pageable pageable);
 
     @Query(countQuery =
             """
             SELECT COUNT(gb) FROM GroupBuying gb WHERE :now < gb.startAt and gb.qtySold < gb.qtyLimited
             """,
             value =
-            """
-            SELECT gb FROM GroupBuying gb join fetch gb.product join fetch gb.seller
-            WHERE :now < gb.startAt and gb.qtySold < gb.qtyLimited
-            """)
-    Page<GroupBuying> findAllWithUpcoming(@Param("now") LocalDateTime now, Pageable pageable);
+                    """
+                    SELECT gb.gid FROM GroupBuying gb
+                    WHERE :now < gb.startAt and gb.qtySold < gb.qtyLimited
+                    """)
+    Page<Long> findAllGidWithUpcoming(@Param("now") LocalDateTime now, Pageable pageable);
 
     @Query(countQuery =
             """
@@ -36,10 +37,10 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
             """,
             value =
                     """
-                    SELECT gb FROM GroupBuying gb join fetch gb.product join fetch gb.seller
+                    SELECT gb.gid FROM GroupBuying gb
                     WHERE gb.startAt <= :now and :now < gb.endAt and gb.qtySold < gb.qtyLimited
                     """)
-    Page<GroupBuying> findAllWithOngoing(@Param("now") LocalDateTime now, Pageable pageable);
+    Page<Long> findAllGidWithOngoing(@Param("now") LocalDateTime now, Pageable pageable);
 
     @Query(countQuery =
             """
@@ -48,10 +49,10 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
             """,
             value =
                     """
-                    SELECT gb FROM GroupBuying gb join fetch gb.product join fetch gb.seller
+                    SELECT gb.gid FROM GroupBuying gb
                     WHERE :now < gb.endAt and gb.qtySold >= gb.qtyLimited
                     """)
-    Page<GroupBuying> findAllWithSoldOut(@Param("now") LocalDateTime now, Pageable pageable);
+    Page<Long> findAllGidWithSoldOut(@Param("now") LocalDateTime now, Pageable pageable);
 
     @Query(countQuery =
             """
@@ -60,10 +61,16 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
             """,
             value =
                     """
-                    SELECT gb FROM GroupBuying gb join fetch gb.product join fetch gb.seller
+                    SELECT gb.gid FROM GroupBuying gb
                     WHERE gb.endAt <= :now
                     """)
-    Page<GroupBuying> findAllWithEnded(@Param("now") LocalDateTime now, Pageable pageable);
+    Page<Long> findAllGidWithEnded(@Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
+        SELECT gb FROM GroupBuying gb JOIN FETCH gb.product JOIN FETCH gb.seller
+        WHERE gb.gid IN :gids
+        """)
+    List<GroupBuying> findAllWithProductAndSellerByGidIn(@Param("gids") List<Long> gids);
 
     // 재고 차감(예약)
     @Modifying(flushAutomatically = true)
