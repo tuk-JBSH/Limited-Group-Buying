@@ -6,6 +6,8 @@
 #       docker run -d --name limited-gb-loadtest-mysql -p 3308:3306 -e MYSQL_ROOT_PASSWORD=loadroot \
 #         -e MYSQL_DATABASE=groupbuying -e MYSQL_USER=appuser -e MYSQL_PASSWORD=loadpass -e TZ=Asia/Seoul \
 #         mysql:8.0 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+#     끝나면 컨테이너를 **`docker rm -fv limited-gb-loadtest-mysql`** 로 지운다(`-v`가 없으면 MySQL의 익명 볼륨이 남아 측정마다 200~400MB씩 쌓인다).
+#     정리가 더 필요하면 `docker volume prune -f`(익명 볼륨만 삭제, 이름 있는 개발 DB 볼륨은 유지). `docker system prune -a --volumes`는 쓰지 않는다.
 #  2) 비교할 jar: ./gradlew bootJar -x test (이전 버전은 git worktree에서 같은 방법으로 빌드)
 #  3) k6 실행 파일(PATH에 있거나 K6 환경변수로 지정)
 #
