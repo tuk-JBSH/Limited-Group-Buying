@@ -52,4 +52,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                         and o.expiresAt <= :now
             """)
     List<Long> findOidInExpiredOrders(@Param("orderStatus") OrderStatus orderStatus, @Param("now") LocalDateTime now);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT o FROM Order o WHERE o.oid IN :oids ORDER BY o.oid
+        """)
+    List<Order> findAllByOids(@Param("oids") List<Long> oids);
 }

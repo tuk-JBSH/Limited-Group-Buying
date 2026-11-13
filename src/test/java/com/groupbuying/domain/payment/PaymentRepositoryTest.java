@@ -20,6 +20,7 @@ import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -124,5 +125,17 @@ class PaymentRepositoryTest {
     @DisplayName("결제가 없으면 빈 결과")
     void none_isEmpty() {
         assertThat(paymentRepository.findByOrderOidAndStatus(order.getOid(), PaymentStatus.SUCCESS)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("findAllOrderOidWithStatusInPending: PENDING 결제가 있는 주문의 oid만 중복 없이 돌려주고, SUCCESS·FAILED만 있거나 요청하지 않은 주문은 제외한다")
+    void findsOnlyOrdersWithPendingPayment_distinct() {
+        savePayment(order, PaymentStatus.PENDING);
+        savePayment(order, PaymentStatus.PENDING);   // 같은 주문에 PENDING 2건이어도 oid는 한 번
+        savePayment(otherOrder, PaymentStatus.SUCCESS);
+
+        assertThat(paymentRepository.findAllOrderOidWithStatusInPending(List.of(order.getOid(), otherOrder.getOid())))
+                .containsExactly(order.getOid());
+        assertThat(paymentRepository.findAllOrderOidWithStatusInPending(List.of(otherOrder.getOid()))).isEmpty();
     }
 }

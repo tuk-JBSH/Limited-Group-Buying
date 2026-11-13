@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -183,5 +184,116 @@ class ExpiredOrderCancellerTest {
         assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
         assertThat(order.getCancelledAt()).isNull();
         verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
+    }
+
+    // ---- cancelBatchIfExpired (묶음: 주문 일괄 잠금 → 걸러내기 → 취소 → 공동구매별 수량 합산 복구) ----
+
+    private static final LocalDateTime BATCH_NOW = CREATED.plusDays(30);   // CREATED 기준 주문은 모두 만료된 시각
+
+    private Order batchOrder(long oid, long gid, int qty, OrderStatus status, LocalDateTime createdAt) {
+        GroupBuying groupBuying = groupBuying(10);
+        ReflectionTestUtils.setField(groupBuying, "gid", gid);
+        User owner = User.builder().email("o@abc.com").password("hashed").name("주문자").build();
+        Order order = Order.builder().groupBuying(groupBuying).user(owner).deliveryAddress("주소")
+                .qty(qty).unitPrice(99000).totalAmount(99000 * qty).createdAt(createdAt).build();
+        ReflectionTestUtils.setField(order, "oid", oid);
+        ReflectionTestUtils.setField(order, "orderStatus", status);
+        return order;
+    }
+
+    private Order batchOrder(long oid, long gid, int qty) {
+        return batchOrder(oid, gid, qty, OrderStatus.ORDER_CREATED, CREATED);
+    }
+
+    @Test
+    @DisplayName("배치: 같은 공동구매의 주문은 수량을 합산해 재고 복구를 한 번만 호출하고, 반환값은 주문 수다(수량 합이 아님)")
+    void batch_sumsQtyPerGroupBuying_returnsOrderCount() {
+        List<Order> orders = List.of(batchOrder(1, 3, 1), batchOrder(2, 3, 2), batchOrder(3, 3, 3));
+        given(orderRepository.findAllByOids(List.of(1L, 2L, 3L))).willReturn(orders);
+        given(paymentRepository.findAllOrderOidWithStatusInPending(List.of(1L, 2L, 3L))).willReturn(List.of());
+        given(groupBuyingRepository.releaseStockIfPossible(3L, 6)).willReturn(1);
+
+        int cancelled = canceller.cancelBatchIfExpired(List.of(1L, 2L, 3L), BATCH_NOW);
+
+        assertThat(cancelled).isEqualTo(3);
+        assertThat(orders).allSatisfy(o -> {
+            assertThat(o.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+            assertThat(o.getCancelledAt()).isEqualTo(BATCH_NOW);
+        });
+        verify(groupBuyingRepository, times(1)).releaseStockIfPossible(anyLong(), anyInt());
+    }
+
+    @Test
+    @DisplayName("배치: 공동구매가 여러 개면 gid 오름차순으로 복구한다(잠금 순서 고정)")
+    void batch_releasesInAscendingGid() {
+        List<Order> orders = List.of(batchOrder(1, 17, 1), batchOrder(2, 2, 2), batchOrder(3, 9, 1));
+        given(orderRepository.findAllByOids(List.of(1L, 2L, 3L))).willReturn(orders);
+        given(paymentRepository.findAllOrderOidWithStatusInPending(List.of(1L, 2L, 3L))).willReturn(List.of());
+        given(groupBuyingRepository.releaseStockIfPossible(anyLong(), anyInt())).willReturn(1);
+
+        int cancelled = canceller.cancelBatchIfExpired(List.of(1L, 2L, 3L), BATCH_NOW);
+
+        assertThat(cancelled).isEqualTo(3);
+        InOrder inOrder = inOrder(groupBuyingRepository);
+        inOrder.verify(groupBuyingRepository).releaseStockIfPossible(2L, 2);
+        inOrder.verify(groupBuyingRepository).releaseStockIfPossible(9L, 1);
+        inOrder.verify(groupBuyingRepository).releaseStockIfPossible(17L, 1);
+    }
+
+    @Test
+    @DisplayName("배치: 만료 전·이미 취소·결제 진행 중(PENDING) 주문은 건너뛰고 건수·재고 복구에서 뺀다")
+    void batch_skipsNotEligibleOrders() {
+        Order eligible = batchOrder(1, 3, 2);
+        Order notYetExpired = batchOrder(2, 3, 4, OrderStatus.ORDER_CREATED, BATCH_NOW.plusDays(1));
+        Order alreadyCancelled = batchOrder(3, 3, 8, OrderStatus.CANCELLED, CREATED);
+        Order paymentInProgress = batchOrder(4, 3, 16);
+        List<Long> oids = List.of(1L, 2L, 3L, 4L);
+        given(orderRepository.findAllByOids(oids)).willReturn(List.of(eligible, notYetExpired, alreadyCancelled, paymentInProgress));
+        given(paymentRepository.findAllOrderOidWithStatusInPending(oids)).willReturn(List.of(4L));
+        given(groupBuyingRepository.releaseStockIfPossible(3L, 2)).willReturn(1);
+
+        int cancelled = canceller.cancelBatchIfExpired(oids, BATCH_NOW);
+
+        assertThat(cancelled).isEqualTo(1);
+        assertThat(eligible.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(notYetExpired.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+        assertThat(paymentInProgress.getOrderStatus()).isEqualTo(OrderStatus.ORDER_CREATED);
+        verify(groupBuyingRepository).releaseStockIfPossible(3L, 2);   // 건너뛴 주문의 수량(4+8+16)은 포함되지 않는다
+    }
+
+    @Test
+    @DisplayName("배치: 처리할 주문이 하나도 없으면 0이고 재고 복구를 호출하지 않는다")
+    void batch_nothingEligible_noRelease() {
+        given(orderRepository.findAllByOids(List.of(1L))).willReturn(List.of(batchOrder(1, 3, 1, OrderStatus.PAYMENT_COMPLETED, CREATED)));
+        given(paymentRepository.findAllOrderOidWithStatusInPending(List.of(1L))).willReturn(List.of());
+
+        assertThat(canceller.cancelBatchIfExpired(List.of(1L), BATCH_NOW)).isZero();
+        verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
+    }
+
+    @Test
+    @DisplayName("배치: 재고 복구가 0행이면(정합성 위반) 조용히 넘어가지 않고 IllegalStateException을 던진다(묶음이 롤백된다)")
+    void batch_releaseAffectsNoRow_throwsIllegalState() {
+        given(orderRepository.findAllByOids(List.of(1L))).willReturn(List.of(batchOrder(1, 3, 1)));
+        given(paymentRepository.findAllOrderOidWithStatusInPending(List.of(1L))).willReturn(List.of());
+        given(groupBuyingRepository.releaseStockIfPossible(3L, 1)).willReturn(0);
+
+        assertThatThrownBy(() -> canceller.cancelBatchIfExpired(List.of(1L), BATCH_NOW)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("배치: 조회는 묶음당 주문 일괄 조회 1번·결제 일괄 조회 1번뿐이고, 건별 잠금 조회·건별 결제 확인은 쓰지 않는다")
+    void batch_usesBulkQueriesOnly() {
+        List<Long> oids = List.of(1L, 2L, 3L);
+        given(orderRepository.findAllByOids(oids)).willReturn(List.of(batchOrder(1, 3, 1), batchOrder(2, 3, 1), batchOrder(3, 3, 1)));
+        given(paymentRepository.findAllOrderOidWithStatusInPending(oids)).willReturn(List.of());
+        given(groupBuyingRepository.releaseStockIfPossible(3L, 3)).willReturn(1);
+
+        canceller.cancelBatchIfExpired(oids, BATCH_NOW);
+
+        verify(orderRepository, times(1)).findAllByOids(oids);
+        verify(paymentRepository, times(1)).findAllOrderOidWithStatusInPending(oids);
+        verify(orderRepository, never()).findByOidOnPessimisticLock(anyLong());
+        verify(paymentRepository, never()).existsByOrderOidAndStatus(anyLong(), any());
     }
 }
