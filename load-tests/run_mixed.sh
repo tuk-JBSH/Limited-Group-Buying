@@ -18,6 +18,9 @@ MYSQL="docker exec -i $CONTAINER mysql -uroot -ploadroot groupbuying"
 WORK=$(mktemp -d)
 mkdir -p "$ROOT/load-tests/results"
 
+for i in $(seq 1 60); do   # 초기화용 임시 서버가 아니라 최종 서버(port: 3306)가 뜰 때까지 기다린다
+  docker logs "$CONTAINER" 2>&1 | grep -q "port: 3306  MySQL Community" && timeout 3 bash -c "echo > /dev/tcp/127.0.0.1/3308" 2>/dev/null && break; sleep 2
+done
 docker exec "$CONTAINER" mysql -uroot -ploadroot -e \
   "DROP DATABASE IF EXISTS groupbuying; CREATE DATABASE groupbuying; GRANT ALL ON groupbuying.* TO 'appuser'@'%';" 2>/dev/null
 if curl -s -o /dev/null http://localhost:8080/api/v1/none; then echo "[$LABEL] 8080 포트를 이미 다른 프로세스가 쓰고 있다. 중단"; exit 1; fi
