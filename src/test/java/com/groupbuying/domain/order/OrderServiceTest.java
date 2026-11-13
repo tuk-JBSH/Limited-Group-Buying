@@ -34,6 +34,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -513,47 +514,99 @@ class OrderServiceTest {
         verify(groupBuyingRepository, never()).releaseStockIfPossible(anyLong(), anyInt());
     }
 
-    // ---- cancelExpiredOrders (id 목록 조회 + 건별 취소) ----
+    // ---- cancelExpiredOrders (id 목록 조회 + 100건 묶음 취소, 묶음 실패 시 그 묶음만 건별 재시도) ----
 
-    @Test
-    @DisplayName("cancelExpiredOrders: ORDER_CREATED이고 만료된 주문의 id를 조회해 건별로 취소하고, 취소한 건수만 센다")
-    void cancelExpiredOrders_countsOnlyCancelled() {
-        LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
-        given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(List.of(1L, 2L, 3L));
-        given(expiredOrderCanceller.cancelIfExpired(1L, now)).willReturn(true);
-        given(expiredOrderCanceller.cancelIfExpired(2L, now)).willReturn(false);   // 그 사이 다른 쪽이 먼저 처리함
-        given(expiredOrderCanceller.cancelIfExpired(3L, now)).willReturn(true);
-
-        int count = orderService.cancelExpiredOrders(now);
-
-        assertThat(count).isEqualTo(2);
-        verify(expiredOrderCanceller).cancelIfExpired(1L, now);
-        verify(expiredOrderCanceller).cancelIfExpired(2L, now);
-        verify(expiredOrderCanceller).cancelIfExpired(3L, now);
+    private static List<Long> oids(long from, long to) {
+        return LongStream.rangeClosed(from, to).boxed().toList();
     }
 
     @Test
-    @DisplayName("cancelExpiredOrders: 한 건이 예외를 던져도 나머지는 계속 처리하고, 실패한 건은 건수에서 뺀다")
-    void cancelExpiredOrders_continuesAfterFailure() {
+    @DisplayName("cancelExpiredOrders: 묶음 호출이 반환한 취소 건수를 합산한다")
+    void cancelExpiredOrders_sumsBatchResult() {
         LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
         given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(List.of(1L, 2L, 3L));
-        given(expiredOrderCanceller.cancelIfExpired(1L, now)).willReturn(true);
-        given(expiredOrderCanceller.cancelIfExpired(2L, now)).willThrow(new IllegalStateException("재고 복구 실패"));
-        given(expiredOrderCanceller.cancelIfExpired(3L, now)).willReturn(true);
+        given(expiredOrderCanceller.cancelBatchIfExpired(List.of(1L, 2L, 3L), now)).willReturn(2);   // 한 건은 그 사이 다른 쪽이 처리함
 
         int count = orderService.cancelExpiredOrders(now);
 
         assertThat(count).isEqualTo(2);
+        verify(expiredOrderCanceller, never()).cancelIfExpired(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("cancelExpiredOrders: 250건은 100·100·50건 묶음 3번으로 나눠 호출하고, 같은 now를 넘긴다")
+    void cancelExpiredOrders_splitsIntoBatches() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
+        given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(oids(1, 250));
+        given(expiredOrderCanceller.cancelBatchIfExpired(any(), eq(now))).willReturn(100, 100, 50);
+
+        int count = orderService.cancelExpiredOrders(now);
+
+        assertThat(count).isEqualTo(250);
+        verify(expiredOrderCanceller).cancelBatchIfExpired(oids(1, 100), now);
+        verify(expiredOrderCanceller).cancelBatchIfExpired(oids(101, 200), now);
+        verify(expiredOrderCanceller).cancelBatchIfExpired(oids(201, 250), now);
+        verify(expiredOrderCanceller, times(3)).cancelBatchIfExpired(any(), any());
+    }
+
+    @Test
+    @DisplayName("cancelExpiredOrders: 묶음 경계(99·100·101·200건)에서 묶음 수가 맞다")
+    void cancelExpiredOrders_batchBoundaries() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
+        int[][] cases = {{99, 1}, {100, 1}, {101, 2}, {200, 2}};
+        for (int[] c : cases) {
+            org.mockito.Mockito.clearInvocations(expiredOrderCanceller);
+            given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(oids(1, c[0]));
+
+            orderService.cancelExpiredOrders(now);
+
+            verify(expiredOrderCanceller, times(c[1])).cancelBatchIfExpired(any(), eq(now));
+        }
+    }
+
+    @Test
+    @DisplayName("cancelExpiredOrders: 묶음이 예외를 던지면 그 묶음의 모든 주문을 건별로 재시도하고, 다른 묶음은 건별로 가지 않는다")
+    void cancelExpiredOrders_retriesOnlyFailedBatchOneByOne() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
+        given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(oids(1, 150));
+        given(expiredOrderCanceller.cancelBatchIfExpired(oids(1, 100), now)).willThrow(new IllegalStateException("재고 복구 실패"));
+        given(expiredOrderCanceller.cancelBatchIfExpired(oids(101, 150), now)).willReturn(50);
+        given(expiredOrderCanceller.cancelIfExpired(anyLong(), eq(now))).willReturn(true);
+
+        int count = orderService.cancelExpiredOrders(now);
+
+        assertThat(count).isEqualTo(150);   // 재시도 100건 + 정상 묶음 50건
+        for (long oid = 1; oid <= 100; oid++) {
+            verify(expiredOrderCanceller).cancelIfExpired(oid, now);
+        }
+        verify(expiredOrderCanceller, never()).cancelIfExpired(eq(101L), any());
+        verify(expiredOrderCanceller, times(100)).cancelIfExpired(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("cancelExpiredOrders: 재시도 중 한 건이 또 실패해도 나머지는 계속 처리하고, 실패한 건은 건수에서 뺀다")
+    void cancelExpiredOrders_continuesAfterFailure() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
+        given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(List.of(1L, 2L, 3L));
+        given(expiredOrderCanceller.cancelBatchIfExpired(List.of(1L, 2L, 3L), now)).willThrow(new IllegalStateException("묶음 실패"));
+        given(expiredOrderCanceller.cancelIfExpired(1L, now)).willReturn(true);
+        given(expiredOrderCanceller.cancelIfExpired(2L, now)).willThrow(new IllegalStateException("재고 복구 실패"));
+        given(expiredOrderCanceller.cancelIfExpired(3L, now)).willReturn(false);   // 그 사이 다른 쪽이 처리함
+
+        int count = orderService.cancelExpiredOrders(now);
+
+        assertThat(count).isEqualTo(1);
         verify(expiredOrderCanceller).cancelIfExpired(3L, now);   // 실패한 건 뒤의 주문도 처리됨
     }
 
     @Test
-    @DisplayName("cancelExpiredOrders: 만료된 주문이 없으면 0이고 건별 취소를 호출하지 않는다")
+    @DisplayName("cancelExpiredOrders: 만료된 주문이 없으면 0이고 묶음·건별 취소를 호출하지 않는다")
     void cancelExpiredOrders_empty() {
         LocalDateTime now = LocalDateTime.of(2026, 8, 21, 12, 0, 0);
         given(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now)).willReturn(List.of());
 
         assertThat(orderService.cancelExpiredOrders(now)).isZero();
+        verify(expiredOrderCanceller, never()).cancelBatchIfExpired(any(), any());
         verify(expiredOrderCanceller, never()).cancelIfExpired(anyLong(), any());
     }
 }

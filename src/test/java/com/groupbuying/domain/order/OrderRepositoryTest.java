@@ -183,4 +183,19 @@ class OrderRepositoryTest {
 
         assertThat(orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, NOW)).isEmpty();
     }
+
+    @Test
+    @DisplayName("findAllByOids: 입력 순서와 상관없이 oid 오름차순으로 돌려주고, 목록에 없는 주문은 포함하지 않는다(일괄 잠금 순서 고정)")
+    void findAllByOids_ascendingByOid_onlyRequested() {
+        Order first = saveOrder(buyer, gb, OrderStatus.ORDER_CREATED);
+        Order second = saveOrder(buyer, gb, OrderStatus.ORDER_CREATED);
+        Order third = saveOrder(buyer, gb, OrderStatus.ORDER_CREATED);
+        saveOrder(other, gb, OrderStatus.ORDER_CREATED);   // 요청하지 않은 주문
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Order> found = orderRepository.findAllByOids(List.of(third.getOid(), first.getOid(), second.getOid()));
+
+        assertThat(found).extracting(Order::getOid).containsExactly(first.getOid(), second.getOid(), third.getOid());
+    }
 }

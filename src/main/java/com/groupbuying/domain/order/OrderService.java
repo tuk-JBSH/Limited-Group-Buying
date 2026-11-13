@@ -7,7 +7,6 @@ import com.groupbuying.domain.groupbuying.GroupBuying;
 import com.groupbuying.domain.groupbuying.GroupBuyingRepository;
 import com.groupbuying.domain.groupbuying.GroupBuyingStatus;
 import com.groupbuying.domain.order.dto.*;
-import com.groupbuying.domain.payment.Payment;
 import com.groupbuying.domain.payment.PaymentRepository;
 import com.groupbuying.domain.payment.PaymentStatus;
 import com.groupbuying.domain.user.User;
@@ -38,6 +37,7 @@ public class OrderService {
     private static final List<OrderStatus> ACTIVE_STATUSES =
             List.of(OrderStatus.ORDER_CREATED, OrderStatus.PAYMENT_COMPLETED);
     private static final int MAX_PER_QUANTITY = 1;
+    private static final int BATCH_SIZE = 100;
 
     @Transactional
     public OrderResult createOrder(Long uid, OrderCreateRequest orderCreateRequest) {
@@ -126,12 +126,23 @@ public class OrderService {
     public int cancelExpiredOrders(LocalDateTime now){
         List<Long> expiredOrdersOid = orderRepository.findOidInExpiredOrders(OrderStatus.ORDER_CREATED, now);
         int cnt = 0;
-        for (Long oid : expiredOrdersOid) {
+
+        // 배치 단위(BATCH_SIZE=100) 취소
+        for (int i = 0; i < expiredOrdersOid.size(); i += BATCH_SIZE) {
+            List<Long> expiredSubList = expiredOrdersOid.subList(i, Math.min(i+BATCH_SIZE,  expiredOrdersOid.size()));
             try{
-                boolean isCancelled = expiredOrderCanceller.cancelIfExpired(oid, now);
-                if(isCancelled) cnt++;
+                cnt += expiredOrderCanceller.cancelBatchIfExpired(expiredSubList, now);
             } catch (RuntimeException e) {
-                log.error("만료 주문 취소 실패 : oid = {}", oid, e);
+                for(Long oid: expiredSubList){
+                    try {
+                        boolean isCancelled = expiredOrderCanceller.cancelIfExpired(oid, now);
+                        if (isCancelled) cnt++;
+                    }
+                    catch (RuntimeException e1) {
+                        log.error("만료 주문 취소 실패 : oid = {}", oid, e1);
+                    }
+                }
+                log.warn("만료 주문 배치 재고 취소 실패 : ", e);
             }
         }
 
