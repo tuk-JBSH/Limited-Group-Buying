@@ -30,3 +30,8 @@ jwt:
 order:
   expiration:
     enabled: false
+
+# 테스트는 건수를 매번 정확히 세게 한다(캐시 동작은 별도 테스트에서 TTL을 지정해 검증)
+groupbuying:
+  list:
+    count-ttl-ms: 0

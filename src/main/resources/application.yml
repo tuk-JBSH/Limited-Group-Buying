@@ -40,6 +40,12 @@ logging:
     org.hibernate.orm.jdbc.bind: TRACE
     com.groupbuying: DEBUG
 
+# 공동구매 목록의 전체 건수(totalElements)는 매 요청마다 세면 데이터에 비례해 느려져서(docs/troubleshooting/level_1.md Case 14)
+# 상태별로 이 시간(밀리초) 동안만 보관해서 쓴다. 그래서 totalElements는 최대 이 시간만큼 오래된 값일 수 있다(0이면 매번 센다).
+groupbuying:
+  list:
+    count-ttl-ms: 5000
+
 # 만료된 주문(ORDER_CREATED, expires_at 경과)을 주기적으로 취소하고 재고를 복구하는 배치
 order:
   expiration:
