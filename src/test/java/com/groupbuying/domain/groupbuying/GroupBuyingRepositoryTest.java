@@ -65,8 +65,8 @@ class GroupBuyingRepositoryTest {
         return groupBuying.getGid();
     }
 
-    private List<Long> ids(Page<Long> page) {
-        return page.getContent();
+    private List<Long> ids(List<Long> ids) {
+        return ids;
     }
 
     @Test
@@ -147,13 +147,13 @@ class GroupBuyingRepositoryTest {
         }
 
         for (GroupBuyingStatus status : GroupBuyingStatus.values()) {
-            Page<Long> page = switch (status) {
+            List<Long> page = switch (status) {
                 case UPCOMING -> groupBuyingRepository.findAllGidWithUpcoming(NOW, PAGE);
                 case ONGOING -> groupBuyingRepository.findAllGidWithOngoing(NOW, PAGE);
                 case SOLD_OUT -> groupBuyingRepository.findAllGidWithSoldOut(NOW, PAGE);
                 case ENDED -> groupBuyingRepository.findAllGidWithEnded(NOW, PAGE);
             };
-            for (Long gid : page.getContent()) {
+            for (Long gid : page) {
                 GroupBuying groupBuying = groupBuyingRepository.findById(gid).orElseThrow();
                 assertThat(groupBuying.checkValidGroupBuyingStatus(NOW))
                         .as("쿼리가 %s로 분류한 건은 엔티티 계산도 %s여야 한다", status, status).isEqualTo(status);
@@ -257,19 +257,18 @@ class GroupBuyingRepositoryTest {
     // ---- 두 단계 조회(1단계: id만 페이지로, 2단계: id 목록으로 join fetch) ----
 
     @Test
-    @DisplayName("1단계: id 목록은 startAt 내림차순이고 페이지 크기·건수(totalElements)가 정확하다")
+    @DisplayName("1단계: id 목록은 startAt 내림차순이고 페이지 크기가 정확하며 전체 건수는 별도 쿼리로 센다")
     void gidPage_sortedByStartAtDesc_withTotalElements() {
         Long oldest = save(0, NOW.minusDays(3), NOW.plusDays(1));
         Long newest = save(0, NOW.minusHours(1), NOW.plusDays(1));
         Long middle = save(0, NOW.minusDays(1), NOW.plusDays(1));
 
-        Page<Long> first = groupBuyingRepository.findAllGid(PageRequest.of(0, 2, Sort.by("startAt").descending()));
-        Page<Long> second = groupBuyingRepository.findAllGid(PageRequest.of(1, 2, Sort.by("startAt").descending()));
+        List<Long> first = groupBuyingRepository.findAllGid(PageRequest.of(0, 2, Sort.by("startAt").descending()));
+        List<Long> second = groupBuyingRepository.findAllGid(PageRequest.of(1, 2, Sort.by("startAt").descending()));
 
-        assertThat(first.getContent()).containsExactly(newest, middle);
-        assertThat(second.getContent()).containsExactly(oldest);
-        assertThat(first.getTotalElements()).isEqualTo(3);
-        assertThat(first.getTotalPages()).isEqualTo(2);
+        assertThat(first).containsExactly(newest, middle);
+        assertThat(second).containsExactly(oldest);
+        assertThat(groupBuyingRepository.findAllGidCount()).isEqualTo(3);
     }
 
     @Test
@@ -277,24 +276,24 @@ class GroupBuyingRepositoryTest {
     void gidPage_beyondLast_isEmptyWithTotal() {
         save(0, NOW.minusDays(1), NOW.plusDays(1));
 
-        Page<Long> page = groupBuyingRepository.findAllGid(PageRequest.of(5, 20, Sort.by("startAt").descending()));
+        List<Long> page = groupBuyingRepository.findAllGid(PageRequest.of(5, 20, Sort.by("startAt").descending()));
 
-        assertThat(page.getContent()).isEmpty();
-        assertThat(page.getTotalElements()).isEqualTo(1);
+        assertThat(page).isEmpty();
+        assertThat(groupBuyingRepository.findAllGidCount()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("1단계 상태 조회의 건수(totalElements)는 해당 상태의 전체 건수와 같다")
+    @DisplayName("1단계 상태별 건수 쿼리는 해당 상태의 전체 건수와 같다")
     void gidPage_totalElements_matchesStatusCount() {
         save(0, NOW.minusDays(1), NOW.plusDays(1));       // ONGOING
         save(0, NOW.minusDays(1), NOW.plusDays(1));       // ONGOING
         save(100, NOW.minusDays(1), NOW.plusDays(1));     // SOLD_OUT
         save(0, NOW.minusDays(3), NOW.minusDays(2));      // ENDED
 
-        assertThat(groupBuyingRepository.findAllGidWithOngoing(NOW, PAGE).getTotalElements()).isEqualTo(2);
-        assertThat(groupBuyingRepository.findAllGidWithSoldOut(NOW, PAGE).getTotalElements()).isEqualTo(1);
-        assertThat(groupBuyingRepository.findAllGidWithEnded(NOW, PAGE).getTotalElements()).isEqualTo(1);
-        assertThat(groupBuyingRepository.findAllGidWithUpcoming(NOW, PAGE).getTotalElements()).isZero();
+        assertThat(groupBuyingRepository.findAllGidWithOngoingCount(NOW)).isEqualTo(2);
+        assertThat(groupBuyingRepository.findAllGidWithSoldOutCount(NOW)).isEqualTo(1);
+        assertThat(groupBuyingRepository.findAllGidWithEndedCount(NOW)).isEqualTo(1);
+        assertThat(groupBuyingRepository.findAllGidWithUpcomingCount(NOW)).isZero();
     }
 
     @Test
