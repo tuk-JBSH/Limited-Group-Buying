@@ -27,6 +27,7 @@ public class SecurityConfig {
     // 경로는 application.yml의 springdoc 설정(swagger-ui.path, api-docs.path)과 맞춰야 함
     private static final String[] SWAGGER_PATHS = {"/swagger-ui.html", "/swagger-ui/**", "/api-docs/**"};
     private static final String[] API_PUBLIC_PATHS = {"/api/v1/auth/**"};
+    private static final String[] ACTUATOR_PATHS = {"/actuator/health", "/actuator/health/**"};
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
@@ -43,6 +44,7 @@ public class SecurityConfig {
                                 .requestMatchers(HttpMethod.POST,"/api/v1/groupbuyings").hasRole("SELLER")
                                 .requestMatchers(SWAGGER_PATHS).permitAll()
                                 .requestMatchers(API_PUBLIC_PATHS).permitAll()
+                                .requestMatchers(ACTUATOR_PATHS).permitAll() // ALB 헬스체크
                                 .requestMatchers("/").permitAll() // root
                                 .anyRequest().authenticated()
                 )
