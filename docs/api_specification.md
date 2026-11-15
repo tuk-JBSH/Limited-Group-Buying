@@ -289,6 +289,7 @@
 * **상태 판정:** `status`는 저장값이 아니라 **현재 시각과 재고로 계산한 유효 상태**로 응답·필터링한다 (아래 §3.4 참고).
 * **상태별 조회 조건 (2026-10-30 확정, `now`는 요청 시각):** `UPCOMING` = `now < startAt` 이고 `qtySold < qtyLimited` (§3.4의 판정 순서에 따라 품절이면 시작 전이라도 `SOLD_OUT`) / `ONGOING` = `startAt ≤ now < endAt` 이고 `qtySold < qtyLimited` / `SOLD_OUT` = `now < endAt` 이고 `qtySold ≥ qtyLimited` / `ENDED` = `now ≥ endAt`. 한 공동구매는 정확히 하나의 상태에 속한다. `SOLD_OUT`은 결제 만료로 재고가 복구되면 `ONGOING`으로 돌아갈 수 있으므로 `ENDED`와 구분한다.
 * **참고:** `remainingQty`는 저장하지 않고 응답 시 `qtyLimited - qtySold`로 계산한다.
+* **건수의 신선도 (2026-11-15):** `totalElements`(와 이를 쓰는 `totalPages`)는 상태별로 최대 5초(`groupbuying.list.count-ttl-ms`, 0이면 매번 계산) 캐시한 값이라 **최대 TTL만큼 오래될 수 있다**. 목록(`content`)은 항상 최신이다. 덜 찬 마지막 페이지에서 목록이 캐시된 건수보다 많으면 건수는 `pageNumber × pageSize + content 개수`로 올려 잡힌다(삭제로 건수가 줄어든 경우는 TTL이 지나야 반영된다).
 * **Response (200 OK):**
 ```json
 {
