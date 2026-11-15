@@ -21,7 +21,7 @@ AWS 배포와 2대 측정을 시작하기 전에 확인한 계정 상태와 제�
 ## 무료 플랜에서 쓸 수 있는 서비스 (공식 문서의 Free Tier 목록)
 - 포함: Amazon EC2, Amazon RDS, Amazon Aurora, Amazon ElastiCache(Redis 후보), Elastic Load Balancing, Amazon VPC, Systems Manager, Secrets Manager, CloudWatch, S3, ECR, IAM.
 - 유료 플랜에서만: Kinesis, MSK(Kafka), MemoryDB, Redshift 등.
-- 미확인: **EC2·RDS의 인스턴스 종류·크기 제한**(서비스 제어 정책으로 걸릴 수 있음). 구성안을 세우기 전에 실제로 한 대 만들어 보거나 정책 문서(`service control policies for the Free Tier for projects`)로 확인한다.
+- 확인함(2026-11-15): EC2는 `t3.small`까지 생성됨, RDS는 **`db.t3.micro`/`db.t4g.micro`만** 선택 가능(`db.t3.small`은 거부), RDS MySQL 8.0은 표준 지원 종료로 연장 지원이 필요해 **8.4 계열**을 사용.
 - 서비스가 안 될 때 확인 순서: `aws freetier get-account-plan-state` → Free Tier 목록 → Paid 목록 → 미지원 목록.
 
 ## 리소스를 만들 때 지킬 것 (공식 규칙 문서에서)
@@ -62,3 +62,25 @@ AWS 배포와 2대 측정을 시작하기 전에 확인한 계정 상태와 제�
 - 기준 포화 때 DB CPU 96~99.8%, 캐시 140~300/s에서 DB CPU 최대 35%·앱 서버 5분 평균 27% 이하. 300/s의 병목은 미확인(후보: 커넥션 풀 10, Tomcat 스레드, GC, k6 VU 400).
 - DB 초과 크레딧(unlimited 모드)은 기준 측정 후 약 2.4, 앱 서버·부하 발생기는 0.
 - 한계: 각 조건 1~2회, 로컬(Case 15)과 DB 사양이 달라 절대값 비교 불가, base1은 60/s 예열이 DB를 먼저 포화시켰을 수 있음(이후 예열을 10~20/s로 낮춤).
+
+## 만든 리소스 목록 (정리 대상, `ap-southeast-2`)
+| 종류 | 이름 / ID |
+|---|---|
+| EC2 | `gb-app-a` `i-057ad78a8190e889e`(172.31.7.166), `gb-app-b` `i-0361f0998c6bfb347`(172.31.11.240), 부하 발생기 `i-0a7c56cc147d8991b`(172.31.11.168, 이름 태그를 `gb-load-1`로 고칠 것) |
+| 디스크(EBS) | 위 3대의 루트 볼륨 |
+| AMI / 스냅샷 | `gb-app-img` `ami-090109977e4b17cf7` / `snap-0bf0bd27c98ec020a` (**`/etc/gb.env`에 DB 비밀번호 포함**, 반드시 삭제) |
+| RDS | `gb-db` (MySQL 8.4.13, `db.t3.micro`, 자동 백업 끔, 최종 스냅샷 만들지 않기) |
+| ALB / 대상 그룹 / 리스너 | `gb-alb`(내부) / `gb-tg` / HTTP 80 |
+| S3 | `gb-deploy-092620891937-ap-southeast-2-an` (`app/`, `tools/k6`, `scripts/`, `seed/` 객체를 지운 뒤 버킷 삭제) |
+| 보안 그룹 | `gb-load`, `gb-alb`, `gb-app`, `gb-db` (참조 관계 때문에 `gb-db` → `gb-app` → `gb-alb` → `gb-load` 순서로 삭제) |
+| IAM | 역할 `gb-ec2-role`(+ 인라인 정책 `Read-Object-On-Bucket`, 인스턴스 프로파일) |
+| 삭제 순서 | ALB·리스너·대상 그룹 → EC2 3대 종료 → RDS 삭제 → AMI 등록 해제 + 스냅샷 삭제 → S3 비우고 삭제 → 보안 그룹 → IAM 역할 |
+
+## 측정 원자료: ALB 경유와 앱 2대 (2026-11-15, UTC)
+| 실행 | 시각 | 중앙값/p95/p99 ms (누락) |
+|---|---|---|
+| ALB + 앱 A만 | 11:43:17~11:45:53 | 200/s 16/182/302 (10) · 300/s 18/183/330 (28) · 400/s 386/1901/2497 (1067) · 500/s 864/1813/2292 (2556) |
+| ALB + 앱 A·B | 11:47:41~11:50:53 | 200/s 10/110/599 (67) · 300/s 21/497/876 (146) · 400/s 228/968/1713 (246) · 500/s 517/3073/4430 (3372) · 600/s 614/2901/3540 (5908) |
+| 캐시 불일치 | 11:53:33 시작 | 삽입 t=10.0초, 앱 A 10.7초에 180002, 앱 B 13.4초에 180002(약 2.7초 어긋남) |
+- 모두 TTL 5000, 서버 재시작 후 20초 안에 기동(`401`), 예열 50/s 20초. 시험으로 넣은 행 2건(`round` 900001·900002)은 삭제하고 20만 건 분포(ENDED 18만·ONGOING 8천·UPCOMING 6천·SOLD_OUT 6천)를 확인함.
+- 지표(CloudWatch): DB CPU 1분 최대 200/s 45% → 300~400/s 76% → 500~600/s 91%, DB CPU 크레딧 잔액 0(초과 크레딧 모드, 초과분 약 6), 앱 A·B CPU 5분 평균 29%·32%, 부하 발생기 14%, ALB 평균 응답 500~600/s 구간 약 0.4~1.0초.
