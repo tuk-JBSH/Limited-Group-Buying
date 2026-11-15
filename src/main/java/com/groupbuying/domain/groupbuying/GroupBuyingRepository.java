@@ -1,6 +1,5 @@
 package com.groupbuying.domain.groupbuying;
 
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -15,56 +14,56 @@ import java.util.List;
 public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> {
     boolean existsBySellerSidAndProductPidAndRound(Long sid, Long pid, int round);
 
-    @Query(countQuery = "SELECT COUNT(gb) FROM GroupBuying gb",
-            value =  "SELECT gb.gid FROM GroupBuying gb")
-    Page<Long> findAllGid(Pageable pageable);
+    @Query("SELECT gb.gid FROM GroupBuying gb")
+    List<Long> findAllGid(Pageable pageable);
 
-    @Query(countQuery =
-            """
+    @Query("SELECT COUNT(gb) FROM GroupBuying gb")
+    long findAllGidCount();
+
+    @Query("""
+            SELECT gb.gid FROM GroupBuying gb
+            WHERE :now < gb.startAt and gb.qtySold < gb.qtyLimited
+            """)
+    List<Long> findAllGidWithUpcoming(@Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
             SELECT COUNT(gb) FROM GroupBuying gb WHERE :now < gb.startAt and gb.qtySold < gb.qtyLimited
-            """,
-            value =
-                    """
-                    SELECT gb.gid FROM GroupBuying gb
-                    WHERE :now < gb.startAt and gb.qtySold < gb.qtyLimited
-                    """)
-    Page<Long> findAllGidWithUpcoming(@Param("now") LocalDateTime now, Pageable pageable);
+            """)
+    long findAllGidWithUpcomingCount(@Param("now") LocalDateTime now);
 
-    @Query(countQuery =
-            """
+    @Query("""
+            SELECT gb.gid FROM GroupBuying gb
+            WHERE gb.startAt <= :now and :now < gb.endAt and gb.qtySold < gb.qtyLimited
+            """)
+    List<Long> findAllGidWithOngoing(@Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
             SELECT COUNT(gb) FROM GroupBuying gb
             WHERE gb.startAt <= :now and :now < gb.endAt and gb.qtySold < gb.qtyLimited
-            """,
-            value =
-                    """
-                    SELECT gb.gid FROM GroupBuying gb
-                    WHERE gb.startAt <= :now and :now < gb.endAt and gb.qtySold < gb.qtyLimited
-                    """)
-    Page<Long> findAllGidWithOngoing(@Param("now") LocalDateTime now, Pageable pageable);
+            """)
+    long findAllGidWithOngoingCount(@Param("now") LocalDateTime now);
 
-    @Query(countQuery =
-            """
+    @Query("""
+            SELECT gb.gid FROM GroupBuying gb
+            WHERE :now < gb.endAt and gb.qtySold >= gb.qtyLimited
+            """)
+    List<Long> findAllGidWithSoldOut(@Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
             SELECT COUNT(gb) FROM GroupBuying gb
             WHERE :now < gb.endAt and gb.qtySold >= gb.qtyLimited
-            """,
-            value =
-                    """
-                    SELECT gb.gid FROM GroupBuying gb
-                    WHERE :now < gb.endAt and gb.qtySold >= gb.qtyLimited
-                    """)
-    Page<Long> findAllGidWithSoldOut(@Param("now") LocalDateTime now, Pageable pageable);
+            """)
+    long findAllGidWithSoldOutCount(@Param("now") LocalDateTime now);
 
-    @Query(countQuery =
-            """
-            SELECT COUNT(gb) FROM GroupBuying gb
-            WHERE gb.endAt <= :now
-            """,
-            value =
-                    """
-                    SELECT gb.gid FROM GroupBuying gb
-                    WHERE gb.endAt <= :now
-                    """)
-    Page<Long> findAllGidWithEnded(@Param("now") LocalDateTime now, Pageable pageable);
+    @Query("""
+            SELECT gb.gid FROM GroupBuying gb WHERE gb.endAt <= :now
+            """)
+    List<Long> findAllGidWithEnded(@Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(gb) FROM GroupBuying gb WHERE gb.endAt <= :now
+            """)
+    long findAllGidWithEndedCount(@Param("now") LocalDateTime now);
 
     @Query("""
         SELECT gb FROM GroupBuying gb JOIN FETCH gb.product JOIN FETCH gb.seller

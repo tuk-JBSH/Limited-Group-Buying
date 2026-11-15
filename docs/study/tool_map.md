@@ -35,3 +35,7 @@
 | 재고처럼 값을 안전하게 늘리고 줄이기 | 조건부 증감 `UPDATE` + `@Modifying` | `org.springframework.data.jpa.repository.Modifying` | 한 문장으로 확인과 갱신을 함께 해서 락 구간이 짧고, 영향받은 행 수(0/1)로 성공을 판정 |
 | 부하를 걸어 응답 시간·오류를 재기 | k6 (`per-vu-iterations`, `constant-vus`, `thresholds`) | k6 실행 파일 / `load-tests/*.js` | 동시 요청 수를 정확히 통제하고 백분위를 얻음(`docs/study/k6_guide.md`) |
 | DB에서 락 대기 중인 트랜잭션 수 보기 | `information_schema.INNODB_TRX` | MySQL 기본 제공 | `trx_state = 'LOCK WAIT'`로 줄 선 요청 수를 셈 |
+| 자주 읽고 가끔 바뀌는 계산 값을 짧게 재사용하기 | `ConcurrentHashMap` + 만료 시각 (`record`로 값 묶기) | `java.util.concurrent` / JDK | 요청마다 무거운 쿼리를 반복하지 않으려고. 직접 만들기보다 운영에서는 Caffeine도 흔함 (`docs/study/count_cache.md`) |
+| 같은 키의 갱신을 한 번만 하고 나머지는 기다리게 하기 | `ConcurrentHashMap.compute(키, 함수)` + 함수 안 재확인 | 위와 같음 | 만료 순간 동시 요청이 몰려도 DB 쿼리 1번(스탬피드 방지). 읽기 빠른 경로는 잠금 없는 `get`으로 |
+| 나중에, 필요할 때만 실행할 코드를 넘기기 | `LongSupplier`(함수형 인터페이스) + 람다 `() -> …` | `java.util.function` / JDK | 값을 미리 계산해 넘기면 캐시가 유효해도 DB를 가므로, 실행을 호출받는 쪽(`getAsLong()`)에 맡김 |
+| `null`을 맵 키로 쓰고 싶을 때 | 전용 키 `enum`(`ALL` 등) | Java 문법 | `ConcurrentHashMap`은 `null` 키 불가. 도메인 enum을 오염시키지 않으려고 캐시 안에 `private enum` |

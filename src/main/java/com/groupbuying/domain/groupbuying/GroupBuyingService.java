@@ -13,10 +13,7 @@ import com.groupbuying.domain.product.ProductSellerRepository;
 import com.groupbuying.domain.seller.Seller;
 import com.groupbuying.domain.seller.SellerRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 
 /*
@@ -49,6 +47,7 @@ public class GroupBuyingService {
     private final ProductRepository productRepository;
     private final ProductSellerRepository productSellerRepository;
     private final GroupBuyingRepository groupBuyingRepository;
+    private final GroupBuyingCountCache groupBuyingCountCache;
 
     @Transactional
     public GroupBuyingResponse createGroupBuying(Long uid, GroupBuyingCreateRequest groupBuyingCreateRequest) {
@@ -111,16 +110,39 @@ public class GroupBuyingService {
         if(!(page >= 0 && size >= 1 && size <= 100)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
+
         Pageable pageable = PageRequest.of(page, size, Sort.by("startAt").descending());
         LocalDateTime now = LocalDateTime.now();
-        Page<Long> pages;
+        List<Long> ids;
+        LongSupplier loader;
+
         switch (status) {
-            case UPCOMING -> pages = groupBuyingRepository.findAllGidWithUpcoming(now, pageable);
-            case ONGOING -> pages = groupBuyingRepository.findAllGidWithOngoing(now, pageable);
-            case SOLD_OUT -> pages = groupBuyingRepository.findAllGidWithSoldOut(now, pageable);
-            case ENDED -> pages = groupBuyingRepository.findAllGidWithEnded(now, pageable);
-            case null -> pages = groupBuyingRepository.findAllGid(pageable);
+            case UPCOMING -> {
+                ids = groupBuyingRepository.findAllGidWithUpcoming(now, pageable);
+                loader = () -> groupBuyingRepository.findAllGidWithUpcomingCount(now);
+            }
+            case ONGOING -> {
+                ids = groupBuyingRepository.findAllGidWithOngoing(now, pageable);
+                loader = () -> groupBuyingRepository.findAllGidWithOngoingCount(now);
+            }
+            case SOLD_OUT -> {
+                ids = groupBuyingRepository.findAllGidWithSoldOut(now, pageable);
+                loader = () -> groupBuyingRepository.findAllGidWithSoldOutCount(now);
+            }
+            case ENDED -> {
+                ids = groupBuyingRepository.findAllGidWithEnded(now, pageable);
+                loader = () -> groupBuyingRepository.findAllGidWithEndedCount(now);
+            }
+            case null -> {
+                // null -> All로 판정
+                ids = groupBuyingRepository.findAllGid(pageable);
+                loader = groupBuyingRepository::findAllGidCount;
+            }
+            default -> throw new IllegalStateException("Unexpected value: " + status);
         }
+        long total = groupBuyingCountCache.count(status, now, loader);
+        Page<Long> pages = new PageImpl<>(ids, pageable, total);
+
         List<GroupBuying> gbs = groupBuyingRepository.findAllWithProductAndSellerByGidIn(pages.getContent());
         for(GroupBuying gb : gbs) {
             if(gb == null) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
