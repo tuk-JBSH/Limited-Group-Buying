@@ -201,3 +201,5 @@
 - **(해결됨, 2026-09-30) springdoc 버전:** Boot 4.0.6에 맞춰 2.6.0 → 3.1.1로 상향, `bootRun`에서 `/api-docs` 200 응답 확인.
 - **(정리 필요) 중복 스킬 디렉터리:** `.agent/`와 `.agents/` 양쪽에 동일한 `session-bootstrap`이 존재. 사용하는 쪽 하나만 남길지 결정 필요.
 - **(해결됨, 2026-09-30) Docker 3306 포트 충돌:** `ports are not available: exposing port TCP 0.0.0.0:3306 ... 500` 에러의 실제 원인은 Windows 로컬 `MySQL80` 서비스(mysqld)의 3306 점유. Docker Desktop 재시작으로는 해결되지 않음. 진단: `Get-NetTCPConnection -LocalPort 3306`.
+
+- [x] **AWS 배포·측정 (2026-11-15):** 무료 플랜(크레딧 $100, 2027-05-15 만료), 리전 `ap-southeast-2` 고정, 관리형 역할 + `aws login`(키 없음), SSM 접속(SSH 없음), 보안 그룹 4개(부하→ALB→앱→DB), 앱 EC2 `t3.small` 2대 + RDS MySQL 8.4 `db.t3.micro` + 내부 ALB + 부하 발생기. 결과: 포화 도착률 TTL 0 30~40/s → 캐시 200~300/s, 앱 2대는 DB가 천장이라 처리량이 크게 늘지 않음(DB CPU 91%), 서버별 캐시 불일치 약 2.7초. 상세 level_1.md Case 16, docs/aws_notes.md. **리소스는 아직 삭제하지 않음(정리 전 비용 발생 중)**
