@@ -24,28 +24,41 @@ public class GroupBuying {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Getter
     private Long gid;
+
     @JoinColumn(name = "sid", nullable = false)
     @ManyToOne(fetch = FetchType.LAZY) @Getter
     private Seller seller;
+
     @JoinColumn(name = "pid", nullable = false)
     @ManyToOne(fetch = FetchType.LAZY) @Getter
     private Product product;
+
     @Getter
     private int round;
+
     @Getter
     private int qtyLimited;
+
     @Getter
     private int qtySold;
+
     @Getter
     private int priceGroupbuying;
+
     @Getter
     private double discountRate;
+
     @Getter
     @Column(nullable = false)
     private LocalDateTime startAt;
+
     @Getter
     @Column(nullable = false)
     private LocalDateTime endAt;
+
+    // 조회 조건 전용, 자바에서 읽지 말 것
+    @Column(name = "is_sold_out", insertable = false, updatable = false)
+    private boolean soldOut;
 
     @Getter
     @Column(nullable = false)

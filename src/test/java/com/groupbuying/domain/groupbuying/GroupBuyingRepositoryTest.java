@@ -330,4 +330,63 @@ class GroupBuyingRepositoryTest {
 
         assertThat(columns).containsExactly("start_at", "end_at", "qty_sold", "qty_limited");
     }
+
+    // ---- SOLD_OUT 생성열(is_sold_out)과 복합 인덱스(V5): 읽는 행을 줄이기 위한 스키마를 고정한다 ----
+
+    private boolean isSoldOutOf(Long gid) {
+        entityManager.flush();
+        entityManager.clear();
+        // tinyint(1) 열은 JDBC가 Boolean으로 돌려준다
+        return (Boolean) entityManager.createNativeQuery("SELECT is_sold_out FROM group_buying WHERE gid = ?1")
+                .setParameter(1, gid).getSingleResult();
+    }
+
+    @Test
+    @DisplayName("생성열 is_sold_out은 qty_sold >= qty_limited일 때만 1이다 (경계 99/100, 100/100, 초과 포함)")
+    void generatedColumn_isOne_onlyWhenQtySoldReachesLimit() {
+        Long ongoing = save(99, NOW.minusDays(1), NOW.plusDays(1));
+        Long full = save(100, NOW.minusDays(1), NOW.plusDays(1));
+        Long untouched = save(0, NOW.minusDays(1), NOW.plusDays(1));
+
+        assertThat(isSoldOutOf(ongoing)).isFalse();
+        assertThat(isSoldOutOf(full)).isTrue();
+        assertThat(isSoldOutOf(untouched)).isFalse();
+    }
+
+    @Test
+    @DisplayName("재고가 바뀌면(품절 -> 복구) 생성열도 DB가 다시 계산한다")
+    void generatedColumn_followsStockChanges() {
+        Long gid = save(100, NOW.minusDays(1), NOW.plusDays(1));
+        assertThat(isSoldOutOf(gid)).isTrue();
+
+        entityManager.createNativeQuery("UPDATE group_buying SET qty_sold = 99 WHERE gid = ?1").setParameter(1, gid).executeUpdate();
+
+        assertThat(isSoldOutOf(gid)).isFalse();
+    }
+
+    @Test
+    @DisplayName("SOLD_OUT 인덱스는 (is_sold_out, start_at) 순서다: 앞 열을 등호로 고정해야 start_at 정렬이 살아난다")
+    void soldOutIndex_hasLeadingEqualityColumnThenStartAt() {
+        Object columns = entityManager.createNativeQuery(
+                "SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics "
+                        + "WHERE table_schema = DATABASE() AND table_name = 'group_buying' AND index_name = 'idx_group_buying_sold_out'")
+                .getSingleResult();
+
+        assertThat(columns).isEqualTo("is_sold_out,start_at");
+    }
+
+    @Test
+    @DisplayName("SOLD_OUT 목록은 시작 일시 내림차순이고 마감 전 품절만 포함한다 (인덱스 정렬 순서와 일치)")
+    void soldOutList_isSortedByStartAtDesc_andExcludesEnded() {
+        Long oldest = save(100, NOW.minusDays(3), NOW.plusDays(1));
+        Long newest = save(100, NOW.minusHours(1), NOW.plusDays(1));
+        Long middle = save(100, NOW.minusDays(1), NOW.plusDays(1));
+        save(100, NOW.minusDays(5), NOW.minusDays(4));    // 품절이지만 이미 종료 -> ENDED
+        save(50, NOW.minusDays(2), NOW.plusDays(1));      // 재고 남음 -> ONGOING
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(groupBuyingRepository.findAllGidWithSoldOut(NOW, PAGE)).containsExactly(newest, middle, oldest);
+        assertThat(groupBuyingRepository.findAllGidWithSoldOutCount(NOW)).isEqualTo(3);
+    }
 }
