@@ -35,3 +35,29 @@ order:
 groupbuying:
   list:
     count-ttl-ms: 0
+
+# 모니터링(Actuator): 부하 중 병목이 풀·스레드·DB 중 어디인지 앱 안에서 읽기 위한 지표
+# - health만 로그인 없이 열고(로드밸런서 헬스체크용, DB 연결 상태 포함), 나머지(metrics)는 로그인한 사용자만 읽는다(SecurityConfig).
+# - 상세 정보(show-details)는 끈다: 외부에 DB 주소 같은 내부 정보를 보여 주지 않는다.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: limited-group-buying   # 지표마다 앱 이름 태그
+server:
+  tomcat:
+    mbeanregistry:
+      enabled: true   # tomcat.threads.busy 같은 톰캣 스레드 지표를 켠다(기본은 꺼져 있음)
+
+# 운영 설정과 같은 경로로 API 문서를 열어(SecurityConfig의 SWAGGER_PATHS와 일치) 문서 출력 회귀를 테스트한다
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /api-docs
