@@ -130,6 +130,8 @@ public class GroupBuyingService {
                 loader = () -> groupBuyingRepository.findAllGidWithSoldOutCount(now);
             }
             case ENDED -> {
+                pageable = PageRequest.of(page, size,
+                        Sort.by(Sort.Order.desc("endAt"), Sort.Order.desc("gid")));
                 ids = groupBuyingRepository.findAllGidWithEnded(now, pageable);
                 loader = () -> groupBuyingRepository.findAllGidWithEndedCount(now);
             }
