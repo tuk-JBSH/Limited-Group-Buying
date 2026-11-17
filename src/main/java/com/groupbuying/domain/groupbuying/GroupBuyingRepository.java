@@ -22,24 +22,52 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
 
     @Query("""
             SELECT gb.gid FROM GroupBuying gb
-            WHERE :now < gb.startAt and gb.qtySold < gb.qtyLimited
+            WHERE gb.startAt < :cursorAt OR (gb.startAt = :cursorAt AND gb.gid < :cursorGid)
+            ORDER BY gb.startAt DESC, gb.gid DESC
+            """)
+    List<Long> findAllGidAfter(@Param("cursorAt") LocalDateTime cursorAt,
+                               @Param("cursorGid") Long cursorGid, Pageable pageable);
+
+    @Query("""
+            SELECT gb.gid FROM GroupBuying gb
+            WHERE gb.soldOut = false and :now < gb.startAt
             """)
     List<Long> findAllGidWithUpcoming(@Param("now") LocalDateTime now, Pageable pageable);
 
     @Query("""
-            SELECT COUNT(gb) FROM GroupBuying gb WHERE :now < gb.startAt and gb.qtySold < gb.qtyLimited
+            SELECT gb.gid FROM GroupBuying gb
+            WHERE (gb.startAt < :cursorAt OR (gb.startAt = :cursorAt AND gb.gid < :cursorGid))
+            AND gb.soldOut = false and :now < gb.startAt
+            ORDER BY gb.startAt DESC, gb.gid DESC
+            """)
+    List<Long> findAllGidWithUpcomingAfter(@Param("cursorAt") LocalDateTime cursorAt,
+                                           @Param("cursorGid") Long cursorGid,
+                                           @Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(gb) FROM GroupBuying gb WHERE gb.soldOut = false and :now < gb.startAt
             """)
     long findAllGidWithUpcomingCount(@Param("now") LocalDateTime now);
 
     @Query("""
             SELECT gb.gid FROM GroupBuying gb
-            WHERE gb.startAt <= :now and :now < gb.endAt and gb.qtySold < gb.qtyLimited
+            WHERE gb.soldOut = false and gb.startAt <= :now and :now < gb.endAt
             """)
     List<Long> findAllGidWithOngoing(@Param("now") LocalDateTime now, Pageable pageable);
 
     @Query("""
+            SELECT gb.gid FROM GroupBuying gb
+            WHERE (gb.startAt < :cursorAt OR (gb.startAt = :cursorAt AND gb.gid < :cursorGid))
+            AND gb.soldOut = false and gb.startAt <= :now and :now < gb.endAt
+            ORDER BY gb.startAt DESC, gb.gid DESC
+            """)
+    List<Long> findAllGidWithOngoingAfter(@Param("cursorAt") LocalDateTime cursorAt,
+                                          @Param("cursorGid") Long cursorGid,
+                                          @Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
             SELECT COUNT(gb) FROM GroupBuying gb
-            WHERE gb.startAt <= :now and :now < gb.endAt and gb.qtySold < gb.qtyLimited
+            WHERE gb.soldOut = false and gb.startAt <= :now and :now < gb.endAt
             """)
     long findAllGidWithOngoingCount(@Param("now") LocalDateTime now);
 
@@ -48,6 +76,16 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
             WHERE gb.soldOut = true and :now < gb.endAt
             """)
     List<Long> findAllGidWithSoldOut(@Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
+            SELECT gb.gid FROM GroupBuying gb
+            WHERE (gb.startAt < :cursorAt OR (gb.startAt = :cursorAt AND gb.gid < :cursorGid))
+            AND gb.soldOut = true and :now < gb.endAt
+            ORDER BY gb.startAt DESC, gb.gid DESC
+            """)
+    List<Long> findAllGidWithSoldOutAfter(@Param("cursorAt") LocalDateTime cursorAt,
+                                          @Param("cursorGid") Long cursorGid,
+                                          @Param("now") LocalDateTime now, Pageable pageable);
 
     @Query("""
             SELECT COUNT(gb) FROM GroupBuying gb
@@ -59,6 +97,16 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
             SELECT gb.gid FROM GroupBuying gb WHERE gb.endAt <= :now
             """)
     List<Long> findAllGidWithEnded(@Param("now") LocalDateTime now, Pageable pageable);
+
+    @Query("""
+            SELECT gb.gid FROM GroupBuying gb
+            WHERE (gb.endAt < :cursorAt OR (gb.endAt = :cursorAt AND gb.gid < :cursorGid))
+            AND gb.endAt <= :now
+            ORDER BY gb.endAt DESC, gb.gid DESC
+            """)
+    List<Long> findAllGidWithEndedAfter(@Param("cursorAt") LocalDateTime cursorAt,
+                                        @Param("cursorGid") Long cursorGid,
+                                        @Param("now") LocalDateTime now, Pageable pageable);
 
     @Query("""
             SELECT COUNT(gb) FROM GroupBuying gb WHERE gb.endAt <= :now
