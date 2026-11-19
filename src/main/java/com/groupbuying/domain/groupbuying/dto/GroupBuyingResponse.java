@@ -41,6 +41,6 @@ public class GroupBuyingResponse {
                 groupBuying.getProduct().getPid(), groupBuying.getRound(), groupBuying.getQtyLimited(),
                 groupBuying.getQtySold(), groupBuying.getPriceGroupbuying(), groupBuying.getDiscountRate(),
                 groupBuying.getStartAt(), groupBuying.getEndAt(),
-                groupBuying.checkValidGroupBuyingStatus(now)) ;
+                groupBuying.checkValidGroupBuyingStatus(now));
     }
 }
