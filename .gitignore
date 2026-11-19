@@ -33,3 +33,4 @@ PROJECT_MAP.md
 # k6 결과 파일(요약 수치는 docs/metrics.md에 기록)
 load-tests/results/
 frontend/node_modules/
+__pycache__/
