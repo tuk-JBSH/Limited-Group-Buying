@@ -28,6 +28,7 @@ public class SecurityConfig {
     private static final String[] SWAGGER_PATHS = {"/swagger-ui.html", "/swagger-ui/**", "/api-docs/**"};
     private static final String[] API_PUBLIC_PATHS = {"/api/v1/auth/**"};
     private static final String[] ACTUATOR_PATHS = {"/actuator/health", "/actuator/health/**"};
+    private static final String[] FEED_FRONT_PATHS = {"/feed-demo.html", "/feed-demo/**"};
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
@@ -45,6 +46,7 @@ public class SecurityConfig {
                                 .requestMatchers(SWAGGER_PATHS).permitAll()
                                 .requestMatchers(API_PUBLIC_PATHS).permitAll()
                                 .requestMatchers(ACTUATOR_PATHS).permitAll() // ALB 헬스체크
+                                .requestMatchers(FEED_FRONT_PATHS).permitAll() // 무한 스크롤 FEED
                                 .requestMatchers("/").permitAll() // root
                                 .anyRequest().authenticated()
                 )
