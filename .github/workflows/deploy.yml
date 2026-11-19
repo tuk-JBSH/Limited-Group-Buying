@@ -54,19 +54,24 @@ jobs:
           REMOTE=$(cat <<'EOF'
           set -u
           cd /opt/gb
+          wait_health() {
+            for i in $(seq 1 45); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/actuator/health)
+              if [ "$code" = 200 ]; then echo "health ok after $((i * 2))s"; return 0; fi
+              sleep 2
+            done
+            return 1
+          }
           aws s3 cp "s3://$BUCKET/app/app.jar" app.jar.new --region "$REGION" || { echo "download failed"; exit 1; }
           cp -p app.jar app.jar.prev
           mv app.jar.new app.jar
           chown ec2-user app.jar
           systemctl restart gb-app
-          for i in $(seq 1 45); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/actuator/health)
-            if [ "$code" = 200 ]; then echo "deploy ok after $((i * 2))s"; exit 0; fi
-            sleep 2
-          done
+          if wait_health; then echo "deploy ok"; exit 0; fi
           echo "health check failed, rolling back"
-          mv app.jar.prev app.jar
+          cp -p app.jar.prev app.jar
           systemctl restart gb-app
+          if wait_health; then echo "rollback ok"; else echo "rollback ALSO failed"; fi
           exit 1
           EOF
           )
