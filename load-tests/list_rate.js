@@ -6,6 +6,7 @@ import { Counter } from 'k6/metrics';
 // 목록 API만 일정한 도착률(open model)로 보내면서 도착률을 단계별로 올려 포화 지점을 찾는다.
 //   RATES: 쉼표로 구분한 초당 요청 수(예: 20,40,80,120,160)   SECONDS: 단계마다 지속 시간(기본 40)
 //   상태 필터·페이지는 혼합 부하(mixed_sustained.js)와 같은 분포(필터 없음 비중 높음, 80%는 앞 5페이지)
+// 측정 전 확인(WSL): `systemctl is-active systemd-timesyncd`가 inactive여야 한다(2026-11-19부터 영구 비활성화, docs/troubleshooting/level_1.md Case 13).
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 const SECRET = __ENV.JWT_SECRET || 'dev_secret_key_minimum_32_bytes_long_for_hs256_algorithm';
 const RATES = (__ENV.RATES || '20,40,80,120,160').split(',').map(Number);

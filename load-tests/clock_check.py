@@ -2,6 +2,7 @@
 #   python3 -I load-tests/clock_check.py     (Ctrl+C로 종료, 아무 줄도 안 나오면 시계가 안정적)
 # 2026-11-13: WSL에서 systemd-timesyncd(NTP, 32초 간격)와 호스트 시간 동기화가 충돌해 시계가 -2.75초/+6.1초로 번갈아 튀었고,
 # 이 때문에 k6의 요청 지연(p99·최대)이 약 5~6초씩 부풀었다(docs/troubleshooting/level_1.md Case 13).
+# 2026-11-19: 사용자가 `sudo systemctl disable systemd-timesyncd`로 데몬을 영구 비활성화했다. 측정 전에는 `systemctl is-active systemd-timesyncd`가 inactive인지 먼저 확인한다.
 import time
 
 last_wall = time.time()
