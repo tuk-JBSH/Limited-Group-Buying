@@ -1,6 +1,7 @@
 package com.groupbuying.domain.groupbuying;
 
 import com.groupbuying.common.response.ApiResponse;
+import com.groupbuying.common.response.CursorResponse;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingCreateRequest;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingDetailResponse;
@@ -19,6 +20,10 @@ import org.springframework.web.bind.annotation.*;
 // GET /api/v1/groupbuyings, 쿼리: status(UPCOMING|ONGOING|SOLD_OUT|ENDED, 선택, 기본 전체),
 // page(0부터, 기본 0), size(기본 20, 최대 100).
 // 로그인한 사용자(USER, SELLER) 조회. 정렬 startAt 내림차순.
+// GET /api/v1/groupbuyings/feed
+// 쿼리: status(UPCOMING|ONGOING|SOLD_OUT|ENDED, 선택, 기본 전체),
+// size(기본 20, 최대 100), cursor(선택, 없으면 첫 페이지).
+// 로그인한 사용자(USER, SELLER) 조회.
 @RestController
 @RequiredArgsConstructor
 public class GroupBuyingController {
@@ -53,5 +58,15 @@ public class GroupBuyingController {
         return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(groupBuyingDetailResponse));
     }
 
+    @GetMapping("/api/v1/groupbuyings/feed")
+    public ResponseEntity<ApiResponse<CursorResponse<GroupBuyingListItemResponse>>> getGroupBuyingListFeed(
+            @RequestParam(required = false) GroupBuyingStatus status,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int size
+    ){
+        CursorResponse<GroupBuyingListItemResponse> groupBuyingListItemCursorResponse =
+                groupBuyingService.getGroupBuyingFeed(status, cursor, size);
 
+        return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(groupBuyingListItemCursorResponse));
+    }
 }

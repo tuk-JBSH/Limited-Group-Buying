@@ -225,3 +225,11 @@ export const options = {
   summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max', 'count'],
 };
 ```
+
+## 8. 측정 전 환경 점검 (WSL에서 겪은 것)
+- **시계 동기화 데몬:** `systemctl is-active systemd-timesyncd`가 `inactive`인지 확인한다. 켜져 있으면 벽시계가 1~10초 점프해서 p99·최대 지연이 5~7초씩 부풀 수 있다(Case 13). 2026-11-19부터 `sudo systemctl disable systemd-timesyncd`로 영구 비활성화했다(서비스 이름 끝의 `d` 주의). 점프가 의심되면 `python3 -I load-tests/clock_check.py`.
+- **경과 시간은 단조 시계로:** 직접 쓰는 스크립트는 `time.monotonic()`을 쓴다(`time.time()`은 벽시계라 점프한다). k6의 내부 타이머는 영향이 적다.
+- **Docker와 포트:** 측정 전용 MySQL(3308)을 새로 만들고, 앱이 쓰는 8080 포트가 비어 있는지 확인한다. 끝나면 `docker rm -fv`와 `docker volume prune -f`만 쓴다(개발 DB 볼륨 보호).
+- **MySQL 컨테이너는 마지막 서버 로그(`port: 3306  MySQL Community`)가 나올 때까지 기다린다.** 초기화 중 임시 서버가 핑에 응답해도 앱이 연결에 실패한다.
+- **측정 조건을 문서에 같이 적는다:** 데이터 건수, 앱 설정(풀·스레드·TTL), 같은 jar로 번갈아 측정했는지, 회차 수.
+
