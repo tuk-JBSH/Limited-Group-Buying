@@ -34,6 +34,10 @@ AWS 배포와 2대 측정을 시작하기 전에 확인한 계정 상태와 제�
 - Agent Toolkit: 스킬 25개(`~/.claude/skills`)와 `aws-mcp` MCP 서버 설정(`~/.claude.json`, `~/.gemini/settings.json`). 두 설정 모두 `AWS_MCP_PROXY_PROFILES=limited-group-buying`로 지정했다. 변경 전 백업은 `~/.claude.json.bak-aws`. MCP와 스킬은 **새 세션에서 활성화**된다.
 - 임시 자격 증명이 만료되면(12시간) `aws login --profile limited-group-buying`을 다시 실행한다(원격이면 `--remote`).
 
+## 후속 메모 (2026-11-17)
+- 이번 측정의 ALB 헬스체크는 `/api/v1/none`의 401·404를 성공으로 처리했다. 이 방식은 DB 연결이 끊겨도 앱이 떠 있으면 정상으로 보인다. Actuator를 붙였으므로 다음에는 헬스체크를 `/actuator/health`(성공 코드 200)로 바꾼다.
+- 300/s 이상의 병목은 이번에 풀·스레드·DB를 구분하지 못했다. 다음 측정에서는 `load-tests/sample_metrics.py`로 앱 서버의 `hikari_pending`, `tomcat_busy`를 같이 기록한다(`docs/study/monitoring.md`).
+
 ## 측정 원자료: 앱 1대 직접 (2026-11-15, 정리 전 임시 기록)
 환경: 앱 EC2 `t3.small`(Java 21, `-Xms512m -Xmx1g`, 풀 10·Tomcat 200 기본값) 1대 + RDS MySQL 8.4.13 `db.t3.micro`(20GiB gp3, 단일 AZ) + 부하 발생기 EC2 `t3.small`(k6 v2.3.0). 모두 `ap-southeast-2a`, 사설 IP로 직접 접속. 공동구매 20만 건(`seed_list.sql`, ENDED 90%·ONGOING 4%·UPCOMING 3%·SOLD_OUT 3%), 만료 배치 끔, 목록 요청만(`list_rate.js`), 단계마다 30초. 앱·DB 모두 UTC(시드와 앱의 시간대가 같음을 확인).
 

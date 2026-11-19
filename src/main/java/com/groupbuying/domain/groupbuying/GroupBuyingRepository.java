@@ -45,13 +45,13 @@ public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> 
 
     @Query("""
             SELECT gb.gid FROM GroupBuying gb
-            WHERE :now < gb.endAt and gb.qtySold >= gb.qtyLimited
+            WHERE gb.soldOut = true and :now < gb.endAt
             """)
     List<Long> findAllGidWithSoldOut(@Param("now") LocalDateTime now, Pageable pageable);
 
     @Query("""
             SELECT COUNT(gb) FROM GroupBuying gb
-            WHERE :now < gb.endAt and gb.qtySold >= gb.qtyLimited
+            WHERE gb.soldOut = true and :now < gb.endAt
             """)
     long findAllGidWithSoldOutCount(@Param("now") LocalDateTime now);
 

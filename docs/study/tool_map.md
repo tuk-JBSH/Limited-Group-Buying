@@ -39,3 +39,6 @@
 | 같은 키의 갱신을 한 번만 하고 나머지는 기다리게 하기 | `ConcurrentHashMap.compute(키, 함수)` + 함수 안 재확인 | 위와 같음 | 만료 순간 동시 요청이 몰려도 DB 쿼리 1번(스탬피드 방지). 읽기 빠른 경로는 잠금 없는 `get`으로 |
 | 나중에, 필요할 때만 실행할 코드를 넘기기 | `LongSupplier`(함수형 인터페이스) + 람다 `() -> …` | `java.util.function` / JDK | 값을 미리 계산해 넘기면 캐시가 유효해도 DB를 가므로, 실행을 호출받는 쪽(`getAsLong()`)에 맡김 |
 | `null`을 맵 키로 쓰고 싶을 때 | 전용 키 `enum`(`ALL` 등) | Java 문법 | `ConcurrentHashMap`은 `null` 키 불가. 도메인 enum을 오염시키지 않으려고 캐시 안에 `private enum` |
+| 앱 내부 상태(풀·스레드·CPU·요청)를 숫자로 보기 | Spring Boot Actuator + Micrometer, `/actuator/metrics` | `org.springframework.boot:spring-boot-starter-actuator` | 부하 중 병목이 풀·스레드·DB 중 어디인지 가르려고. 노출 엔드포인트와 인증 범위를 최소로 (`docs/study/monitoring.md`) |
+| 로드밸런서·오케스트레이터가 앱 상태 확인하기 | `/actuator/health`만 로그인 없이 허용 | `SecurityConfig`의 `permitAll()`을 `anyRequest()` 앞에 | DB 연결까지 검사해 "앱은 떠 있는데 DB가 끊긴" 상태도 잡음. 상세(`show-details`)는 숨겨 내부 정보 노출을 막음 |
+| 스크립트에서 경과 시간 재기 | `time.monotonic()` (파이썬), 벽시계 `time.time()`은 시각 표시용 | 파이썬 표준 | 벽시계는 시간 동기화로 점프해 간격 계산이 틀어짐 |
