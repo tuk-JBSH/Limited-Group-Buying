@@ -10,6 +10,7 @@ import { Counter } from 'k6/metrics';
 //   세션은 도착률(open model)로 시작하고, 한 세션 안의 요청은 순차이다(사이에 짧은 대기).
 //   RATES: 초당 세션 수를 쉼표로(예: 5,10,20)   SECONDS: 단계 지속 시간(기본 40)   THINK: 요청 사이 대기 초(기본 0.1)
 //   세션 깊이(스크롤한 페이지 수): 70% 3페이지, 25% 20페이지, 5% 100페이지. 평균 약 12.1요청/세션. 상태 분포는 목록 측정과 같다.
+// 측정 전 확인(WSL): `systemctl is-active systemd-timesyncd`가 inactive여야 한다(2026-11-19부터 영구 비활성화, docs/troubleshooting/level_1.md Case 13).
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 const SECRET = __ENV.JWT_SECRET || 'dev_secret_key_minimum_32_bytes_long_for_hs256_algorithm';
 const MODE = (__ENV.MODE || 'offset');
@@ -17,9 +18,9 @@ const RATES = (__ENV.RATES || '5,10,20').split(',').map(Number);
 const SECONDS = Number(__ENV.SECONDS || 40);
 const THINK = Number(__ENV.THINK || 0.1);
 const RESULT_FILE = __ENV.RESULT_FILE || `load-tests/results/last_scroll_${MODE}.json`;
-const BUCKETS = ['p000-004', 'p005-019', 'p020-099', 'p100+'];
+const BUCKETS = ['p000-004', 'p005-019', 'p020-049', 'p050-099'];   // 가장 깊은 세션이 100페이지(0~99)까지라 그 이상의 구간은 비어 있다
 
-function bucketOf(page) { return page < 5 ? BUCKETS[0] : page < 20 ? BUCKETS[1] : page < 100 ? BUCKETS[2] : BUCKETS[3]; }
+function bucketOf(page) { return page < 5 ? BUCKETS[0] : page < 20 ? BUCKETS[1] : page < 50 ? BUCKETS[2] : BUCKETS[3]; }
 
 const scenarios = {};
 const thresholds = {};
