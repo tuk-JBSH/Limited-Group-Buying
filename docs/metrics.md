@@ -99,6 +99,9 @@
 | 키셋 쿼리가 읽은 행(20만 건): 깊이 0 / 50 / 199 / 299페이지 | **측정함** | 5개 상태 모두 약 20~38행으로 깊이와 무관(offset은 19 / 1,019 / 3,999 / 5,999행), 실행 계획 filesort 없음 | MySQL 8.0.46 로컬, `Innodb_rows_read` 세션 차이, 쿼리 단독 | [level_1.md Case 17 후속 3](troubleshooting/level_1.md) |
 | 스크롤 세션(5→40세션/s, 20만 건) 응답 시간 중앙값 / p95: offset 대 cursor | **측정함** | 둘 다 5~9ms / 7~14ms, 누락 0·오류 0 (회차 간 차이가 방식 간 차이와 비슷, 구분 불가) | 같은 jar 번갈아 2회씩, 로컬 한 대, 시계 데몬 inactive | [level_1.md Case 17 후속 5](troubleshooting/level_1.md) |
 | 스크롤 세션 요청당 DB 읽은 행: offset / cursor | **측정함** | 약 1,010 / 약 46 (약 22배), 2회 재현 | `Innodb_rows_read` 증가량 ÷ 요청 수 | 위와 같음 |
+| AWS 약한 DB(`db.t3.micro`, 앱 `c7i-flex.large`)에서 스크롤 세션 응답 시간 중앙값 / p95: offset 대 cursor (30세션/s, 50~99페이지) | **측정함** | offset 11~15 / 42~64ms, cursor 13~15 / 33~46ms (회차 간 차이가 방식 간 차이보다 큼, 구분 불가), 오류·누락 0 | 같은 DB·jar로 번갈아 2회씩, 세션 도착률 5~30/s, 20만 건 | [level_1.md Case 18](troubleshooting/level_1.md) |
+| 같은 실행의 요청당 DB 읽은 행: offset / cursor | **측정함** | 약 1,030 / 약 44 (약 23배) | `Innodb_rows_read` 증가량 ÷ 요청 수 | 위와 같음 |
+| 같은 실행의 RDS CPU(1분 최대 / 평균): offset / cursor | **측정함** | 44~49% / 22~23% 대 50~52% / 22~27% (읽은 행이 23배 달라도 CPU는 같음) | CloudWatch 1분 지표, 측정 구간 | 위와 같음 |
 | 측정 환경의 시스템 시계 점프(벽시계 − 단조시계) | **측정함** | 동기화 데몬 켠 상태: -2.75초 / +6.10초가 32초 주기. 데몬 중지 후: +0.8~1.5초가 약 31초 주기(남음, 최대 지연은 5~6.9초 → 0.2~1.5초로 감소). 정지가 아니라 시계 점프(단조시계 경과 0.05초) → k6 p99·최대 오염 | 로컬 WSL, `load-tests/clock_check.py`, 원인 일부 확인(NTP 데몬과 호스트 동기화 충돌) | [level_1.md Case 13](troubleshooting/level_1.md) |
 | 목록 offset 대 커서 | 측정 전 | | 대량 데이터 측정 후 결정(S8) | `brain/current_state.md` S8 |
 | 락 이후 부하: DB 최대 동시 트랜잭션 / 최대 락 대기 | **측정함** | 풀 5·10·20·50·100에서 풀 크기 / 풀 크기 − 1 (한 건만 일하고 나머지는 락 대기) | InnoDB 트랜잭션 목록 표본 추출(0.1초 간격, ±1), 재고 100·1,000명 동시, 5회 | [level_1.md Case 5](troubleshooting/level_1.md) |
