@@ -208,4 +208,5 @@
 - [x] **커서(keyset) API (2026-11-19):** `GET /api/v1/groupbuyings/feed`(cursor·size·status, 응답 content·nextCursor·hasNext), 기존 offset API 유지, 명세 §3.3-1·openapi 반영, 전체 테스트 통과. DB 읽은 행은 깊이와 무관(약 20~38행, Case 17 후속 3). 다음: 스크롤 세션 k6 측정(offset 대 커서), 200만 건 확대 측정, (선택) 시연 페이지
 - [x] **측정 환경 조치 (2026-11-19):** WSL의 `systemd-timesyncd`를 사용자가 `sudo systemctl disable`로 영구 비활성화. 측정 전에는 `systemctl is-active`로 `inactive` 확인만 한다(Case 13, `docs/study/k6_guide.md` §8).
 - [x] **스크롤 세션 측정 (2026-11-19):** offset 대 cursor를 같은 jar로 번갈아 2회씩(20만 건, ≤40세션/s). 요청당 DB 읽은 행 약 1,010 → 약 46(22배)이지만 응답 시간·앱 지표는 구분 불가(DB가 병목이 아님). 포화 비교는 안 함. 다음: 더 높은 도착률 또는 약한 DB(AWS micro)에서 포화 지점 비교 여부 결정, 200만 건 확대 측정, (선택) 시연 페이지
+- [x] **AWS 약한 DB 스크롤 세션 비교 (2026-11-19, 자동화):** `load-tests/aws/bench.py`로 만들기·측정·삭제를 자동화(약 $0.3, 삭제 확인 완료). db.t3.micro에서도 offset 대 cursor 응답 시간·DB CPU는 구분 불가, 요청당 읽은 행만 약 23배 차이(Case 18). 가설: 약 1천 행 인덱스 스캔은 CPU 영향이 작음. 성능으로 드러난 개선은 건수 캐시와 활성 행 건너뛰기 제거였음. 다음: (선택) 수천 페이지 깊이 실험, 시연 페이지, README·포트폴리오 정리, PR 병합(#26→#27→현재 브랜치), 마지막 서식 chore 커밋
 

@@ -89,3 +89,11 @@ AWS 배포와 2대 측정을 시작하기 전에 확인한 계정 상태와 제�
 | 캐시 불일치 | 11:53:33 시작 | 삽입 t=10.0초, 앱 A 10.7초에 180002, 앱 B 13.4초에 180002(약 2.7초 어긋남) |
 - 모두 TTL 5000, 서버 재시작 후 20초 안에 기동(`401`), 예열 50/s 20초. 시험으로 넣은 행 2건(`round` 900001·900002)은 삭제하고 20만 건 분포(ENDED 18만·ONGOING 8천·UPCOMING 6천·SOLD_OUT 6천)를 확인함.
 - 지표(CloudWatch): DB CPU 1분 최대 200/s 45% → 300~400/s 76% → 500~600/s 91%, DB CPU 크레딧 잔액 0(초과 크레딧 모드, 초과분 약 6), 앱 A·B CPU 5분 평균 29%·32%, 부하 발생기 14%, ALB 평균 응답 500~600/s 구간 약 0.4~1.0초.
+
+## 자동화 도구 `load-tests/aws/bench.py` (2026-11-19)
+- `python3 -I load-tests/aws/bench.py <up|run|down|status|all>`: 보안 그룹, IAM 역할(SSM 접속 + 전용 버킷 읽기), S3, RDS MySQL 8.4 `db.t3.micro`, 앱·부하 발생기 EC2를 만들고(약 6분), 시드와 offset→cursor→offset→cursor 측정, CloudWatch 수집, 삭제와 계정 조회 확인까지 자동으로 한다. 이름은 모두 `gb-bench-*`다. `all`은 실패해도 삭제를 시도한다(`--keep`이면 건너뜀).
+- 앱은 `c7i-flex.large`를 먼저 시도하고 거부되면 `t3.small`로 만든다(이번에는 `c7i-flex.large`가 허용됐다). RDS는 `db.t3.micro`뿐이다.
+- 비밀번호는 무작위로 만들어 `~/.gb-aws-state/db_password`(권한 600)에만 두고 출력하지 않으며, 삭제 때 함께 지운다. SSM 명령 기록에는 남을 수 있어 측정용 임시 비밀번호로만 쓴다.
+- 전제: `aws login --profile limited-group-buying` 로그인(12시간 유효), jar(`GB_JAR`)와 k6(`GB_K6`, 리눅스 x86_64) 경로.
+- 한 번 실행 비용은 약 $0.3(약 1.5시간). 이번 실행(Case 18)은 삭제 후 계정 전체 조회로 EC2·RDS·스냅샷·볼륨·버킷·보안 그룹·IAM·탄력적 IP가 모두 0임을 확인했다.
+
