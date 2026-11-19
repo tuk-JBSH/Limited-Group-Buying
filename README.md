@@ -1,0 +1,75 @@
+# 한정수량 공동구매 (Limited Group Buying)
+
+한정판 음반·아티스트 굿즈를 **정해진 수량만큼만** 공동구매로 파는 서비스의 백엔드입니다. 동시에 몰리는 주문에서도 재고가 틀어지지 않게 하고, 데이터가 커져도 목록이 느려지지 않게 하는 데 집중했습니다. 모든 개선은 **문제를 직접 재현하고 측정한 뒤** 적용했고, 개선이 통하지 않은 것도 그대로 기록했습니다.
+
+> 이 문서의 수치는 모두 [`docs/metrics.md`](docs/metrics.md)(측정 원장)에 조건과 함께 있는 값만 옮겼습니다. 인용 규칙은 [`docs/portfolio_numbers.md`](docs/portfolio_numbers.md).
+
+## 기술 스택
+| 영역 | 사용 |
+|---|---|
+| 언어·프레임워크 | Java 21, Spring Boot 4.0.9 (Spring Framework 7), Spring Security + JWT |
+| 데이터 | MySQL 8.x (로컬 8.0, AWS 8.4), Spring Data JPA(Hibernate 7), Flyway 마이그레이션 V1~V7 |
+| 운영 지표 | Spring Boot Actuator(Micrometer): `health` 공개, `metrics`는 로그인 필요 |
+| 테스트 | JUnit 5, Testcontainers(MySQL), MockMvc. 테스트 431개(측정 전용 2개는 건너뜀), 변이 확인으로 테스트 품질 점검 |
+| 부하·측정 | k6, `Innodb_rows_read`, CloudWatch, 자체 지표 수집 스크립트 |
+| CI·인프라 | GitHub Actions(Gradle 빌드·테스트), Docker Compose(로컬 DB), AWS(측정용으로 만들고 지움, 자동화 스크립트) |
+
+## 주요 기능과 API
+| 영역 | 엔드포인트 |
+|---|---|
+| 인증 | `POST /api/v1/auth/signup`, `POST /api/v1/auth/login` |
+| 배송지 | `POST·GET /api/v1/users/addresses` |
+| 판매자·상품 | `POST /api/v1/users/sellers`, `POST /api/v1/products` |
+| 공동구매 | `POST /api/v1/groupbuyings`, `GET /api/v1/groupbuyings`(offset), **`GET /api/v1/groupbuyings/feed`(커서, 무한 스크롤)**, `GET /api/v1/groupbuyings/{gid}` |
+| 주문 | `POST /api/v1/orders`, `GET /api/v1/orders`, `GET /api/v1/orders/{oid}`, `POST /api/v1/orders/{oid}/cancel` |
+| 결제(가짜 PG) | `POST /api/v1/payments/request`, `GET /api/v1/payments/{paymentId}` |
+
+명세는 [`docs/api_specification.md`](docs/api_specification.md), OpenAPI는 [`docs/openapi.yaml`](docs/openapi.yaml), 실행 중에는 `/swagger-ui.html`.
+
+## 설계 요약
+- **재고 정합성:** 주문 생성은 사용자·공동구매에 `PESSIMISTIC_WRITE` 잠금을 순서대로 걸고, 재고 증감은 원자적 조건부 `UPDATE`(영향 행 수 0이면 품절·거절)로 처리합니다. 취소·결제·만료 경로도 같은 잠금 순서(주문 → 공동구매)를 지킵니다.
+- **결제:** 외부 PG 호출을 DB 트랜잭션 밖으로 분리(`begin` → PG 호출 → `complete`/`fail`)하고 `open-in-view`를 껐습니다. PG가 실패하면 재고를 보상 복구합니다.
+- **만료 배치:** 결제되지 않은 주문을 100건씩 묶어 취소하고 재고를 복구합니다(실패한 묶음만 건별로 재시도).
+- **목록 조회:** 두 단계 조회(id만 페이지 → `IN` + `join fetch`), 상태별 인덱스(생성열 포함), 건수(`totalElements`) 5초 로컬 캐시, 커서 방식 추가.
+
+## 측정으로 확인한 것 (핵심)
+| 문제 | 해결 | 측정 결과 (조건은 링크의 문서) |
+|---|---|---|
+| 동시 주문 오버셀 | `PESSIMISTIC_WRITE` | 재고 10에 100명 동시, 락 없음 저장 주문 20~21건·교착 79~80건 → **10건·교착 0** ([Case 1](docs/troubleshooting/level_1.md)). k6 재고 100에 1,000명: 락 없음 201 응답 197~202건·5xx 약 80% → **100 / 409 900 / 5xx 0** ([Case 4](docs/troubleshooting/level_1.md)) |
+| 락 구간이 길어 처리 지연 | 원자적 조건부 `UPDATE` | 같은 세션 비교 p95 3,590 → 2,574ms(약 **-28%**), 1,000건 완료 4,072 → 2,805ms(약 **-31%**) ([Case 7](docs/troubleshooting/level_1.md)) |
+| 결제·취소·만료의 경합 | 잠금 순서 통일 | 취소 200인데 결제 완료된 주문 5~8건/20쌍 → **0**, 같은 주문 동시 결제의 PG 호출 10~19회 → **1회** ([Case 2·3](docs/troubleshooting/level_1.md)) |
+| PG 지연이 커넥션을 붙잡아 조회까지 막힘 | PG 호출 분리 + OSIV 끔 | 결제 중앙값 11,039 → 1,449ms(약 **-87%**), 폭주 구간 일반 조회 중앙값 10,381 → 22ms(**-99.8%**). 둘 중 하나만으로는 개선 없음 ([Case 8](docs/troubleshooting/level_1.md)) |
+| 만료 배치가 건별 트랜잭션이라 느림 | 100건 묶음 처리 | 정합성을 위해 건별 트랜잭션+잠금으로 바꾸자 한 트랜잭션보다 약 12배 느려졌고(903 → 10,864ms), 같은 세션에서 묶음 처리로 5,476 → 725ms(중앙값, 약 **7.5배**)로 줄였습니다 ([Case 11·12](docs/troubleshooting/level_1.md)) |
+| 목록이 데이터에 선형으로 느려짐(50만 건) | 덮는 인덱스 + 두 단계 조회 | ENDED page 1000 중앙값 43,594 → **97ms**, 정렬 임시 파일 +296,000 → +8 ([Case 9·10](docs/troubleshooting/level_1.md)) |
+| 건수 쿼리가 목록을 포화시킴 | `totalElements` 5초 로컬 캐시 | 로컬 20만 건: 140/s에서 포화하던 것이 포화 없음, 요청당 읽은 행 약 13.4만 → 약 6.3천(약 **21배**). AWS 약한 DB: 포화 도착률 30~40/s → **200~300/s** ([Case 14~16](docs/troubleshooting/level_1.md)) |
+| 정렬 맨 앞의 활성 행을 건너뛰느라 읽는 행이 많음 | 생성열 `is_sold_out` + 복합 인덱스, `ENDED`를 `endAt` 정렬 | ENDED 0페이지 20,019 → **19**, SOLD_OUT 6,047 → **19**, 요청당 가중 평균 약 4,300 → 약 500행(약 **8.6배**, 계산값) ([Case 17](docs/troubleshooting/level_1.md)) |
+
+## 측정으로 확인한 한계와 효과가 없었던 것
+정직하게 남기는 부분입니다. 포트폴리오의 신뢰는 이쪽에서 나온다고 생각합니다.
+- **커서(keyset) 목록은 읽는 행을 일정하게 만들었지만(요청당 약 1,010 → 약 46행, 약 22배) 응답 시간과 DB CPU는 구분되지 않았습니다.** 로컬과 AWS의 약한 DB(`db.t3.micro`) 모두 같았습니다. 약 1천 행의 인덱스 스캔은 CPU 비용이 작다는 것이 가설입니다([Case 17 후속 5, Case 18](docs/troubleshooting/level_1.md)). 이 API는 무한 스크롤 요구사항을 가정한 설계이고, 성능 개선을 주장하지 않습니다.
+- **앱 서버를 2대로 늘려도 처리량이 눈에 띄게 늘지 않았습니다.** DB가 천장인 것으로 추정(DB CPU 91%, 앱 CPU 약 30%)하고, 서버별 로컬 캐시 때문에 `totalElements`가 서로 약 2.7초 어긋나는 것을 직접 확인했습니다([Case 16](docs/troubleshooting/level_1.md)).
+- **락은 정합성의 대가로 지연을 늘렸습니다.** 오버셀 방지 후 p95가 약 22% 늘었습니다([Case 4](docs/troubleshooting/level_1.md)). 커넥션 풀을 5→100으로 늘려도 개선이 없었고, 병목은 재고 행 락의 직렬화였습니다([Case 5](docs/troubleshooting/level_1.md)).
+- **측정하지 않은 것:** Redis(코드에서 쓰지 않음, Compose에 컨테이너 정의만 있음), 쓰기 동시성에서의 인덱스 비용, 수천 페이지 깊이의 커서 효과, 운영 환경 부하. 측정 환경은 로컬 한 대와 짧은 AWS 실험이라 **절대값을 운영 성능으로 일반화하지 않습니다.**
+
+## 로컬 실행
+```bash
+cp .env.example .env            # DB_PASSWORD, MYSQL_ROOT_PASSWORD를 직접 정한다 (.env는 git에 올라가지 않는다)
+docker compose up -d mysql      # MySQL 8.0 (포트 3307)
+./gradlew bootRun               # Flyway가 스키마를 만든다
+```
+- Swagger UI: `http://localhost:8080/swagger-ui.html`, 헬스체크: `http://localhost:8080/actuator/health`
+- 테스트: `./gradlew test` (Docker 필요: Testcontainers가 MySQL 컨테이너를 띄운다)
+- 부하 측정 스크립트와 사용법: [`load-tests/`](load-tests), AWS 환경 자동 생성·측정·삭제: [`load-tests/aws/bench.py`](load-tests/aws/bench.py)
+
+## 문서 지도
+| 문서 | 내용 |
+|---|---|
+| [`docs/metrics.md`](docs/metrics.md) | 측정 원장(날짜·조건·근거). 수치는 여기 있는 것만 인용 |
+| [`docs/troubleshooting/level_1.md`](docs/troubleshooting/level_1.md) | 문제 18건: 재현 → 원인 → 해결 → 전후 측정(Case 1~18) |
+| [`docs/portfolio_numbers.md`](docs/portfolio_numbers.md) | 인용해도 되는 문구, 쓰면 안 되는 주장, 예상 질문과 근거 |
+| [`docs/api_specification.md`](docs/api_specification.md), [`docs/openapi.yaml`](docs/openapi.yaml) | API 명세 |
+| [`docs/aws_notes.md`](docs/aws_notes.md) | AWS 계정 제약, 자동화 도구, 리소스 삭제 확인 |
+| [`docs/study/`](docs/study) | 학습 노트(람다·스트림, OSIV, k6, 모니터링, 캐시 동시성 등) |
+
+## 개발 방식
+학습을 겸한 개인 프로젝트입니다. 본 코드는 직접 작성했고, 설계 논의·코드 리뷰·테스트 작성·측정 스크립트·문서 정리에 AI 도구(Claude Code)의 도움을 받았습니다. 테스트와 측정 코드는 AI가 작성한 부분이 많고, 그만큼 변이 확인으로 검증했습니다.
