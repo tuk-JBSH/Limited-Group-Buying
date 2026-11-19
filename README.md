@@ -12,6 +12,7 @@
 | 운영 지표 | Spring Boot Actuator(Micrometer): `health` 공개, `metrics`는 로그인 필요 |
 | 테스트 | JUnit 5, Testcontainers(MySQL), MockMvc. 테스트 431개(측정 전용 2개는 건너뜀), 변이 확인으로 테스트 품질 점검 |
 | 부하·측정 | k6, `Innodb_rows_read`, CloudWatch, 자체 지표 수집 스크립트 |
+| 프런트(시연용) | 정적 HTML + Tailwind CSS v4 + Preline 테마 토큰(빌드 결과 커밋, 외부 CDN 없음) |
 | CI·인프라 | GitHub Actions(Gradle 빌드·테스트), Docker Compose(로컬 DB), AWS(측정용으로 만들고 지움, 자동화 스크립트) |
 
 ## 주요 기능과 API
@@ -58,8 +59,21 @@ docker compose up -d mysql      # MySQL 8.0 (포트 3307)
 ./gradlew bootRun               # Flyway가 스키마를 만든다
 ```
 - Swagger UI: `http://localhost:8080/swagger-ui.html`, 헬스체크: `http://localhost:8080/actuator/health`
+- **개발 DB를 Flyway 도입 이전에 만들었다면** `Found non-empty schema(s) ... but no schema history table` 오류가 납니다. 이때는 `baselineOnMigrate`로 우회하지 말고(스키마가 V1과 달라 어긋납니다) 개발 DB의 테이블을 비워 Flyway가 V1~V7을 처음부터 만들게 합니다.
 - 테스트: `./gradlew test` (Docker 필요: Testcontainers가 MySQL 컨테이너를 띄운다)
 - 부하 측정 스크립트와 사용법: [`load-tests/`](load-tests), AWS 환경 자동 생성·측정·삭제: [`load-tests/aws/bench.py`](load-tests/aws/bench.py)
+
+## 무한 스크롤 시연 페이지
+앱을 띄우고 `http://localhost:8080/feed-demo.html`을 열면 됩니다. 회원가입 후 로그인하면 상태 탭(전체·예정·진행 중·품절·종료), **커서(`/feed`) 대 offset(`/groupbuyings`) 방식 전환**, 한 번에 불러올 개수, 불러온 항목·요청 횟수·마지막 응답 시간·다음 커서를 보면서, 바닥에 닿을 때마다 다음 페이지를 이어서 불러옵니다. 개발 DB가 비어 있으면 `load-tests/seed_demo.sql`로 시연용 데이터 600건을 넣습니다(기존 데이터를 지우지 않음).
+
+| 다크 | 라이트 |
+|---|---|
+| ![다크](docs/images/feed-demo-dark.png) | ![라이트](docs/images/feed-demo-light.png) |
+
+> 위 스크린샷은 서버 대신 **가짜 응답으로 렌더링한 화면 미리보기**입니다(디자인 확인용). 서버 연동은 `FeedDemoPageTest`와 서비스·컨트롤러 통합 테스트(HTTP로 커서를 끝까지 따라가 offset과 비교)로 확인했습니다.
+
+- 정적 파일 두 곳(`/feed-demo.html`, `/feed-demo/**`)만 로그인 없이 열리고, 데이터 API는 그대로 로그인이 필요합니다. 토큰은 메모리에만 두고, 서버에서 받은 문자열은 `textContent`로만 넣습니다.
+- 스타일은 Tailwind CSS v4 + Preline 테마 토큰으로 빌드한 CSS 한 파일입니다([`frontend/README.md`](frontend/README.md)). 빌드 결과를 커밋해서 Java 쪽에는 Node가 필요 없습니다.
 
 ## 문서 지도
 | 문서 | 내용 |
