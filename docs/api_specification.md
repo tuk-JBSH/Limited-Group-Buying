@@ -326,6 +326,29 @@
 ```
 * **실패 응답:** `400 INVALID_INPUT` (잘못된 `status` 값, 음수 `page`, 범위를 벗어난 `size`), `401 UNAUTHORIZED`
 
+### 3.3-1 [GET] 공동구매 목록 조회, 커서 방식 (무한 스크롤) (F-GB-02 확장, 2026-11-17)
+* **Endpoint:** `GET /api/v1/groupbuyings/feed` (기존 §3.3의 offset 방식은 그대로 유지한다.)
+* **Query Parameters:** `status`(`UPCOMING` | `ONGOING` | `SOLD_OUT` | `ENDED`, 선택, 기본 전체), `size`(기본 `20`, 최대 `100`), `cursor`(선택, 없으면 첫 페이지)
+* **인증:** 로그인한 사용자(`USER`, `SELLER`).
+* **정렬:** `status=ENDED`는 종료 일시(`endAt`) 내림차순, 그 밖은 시작 일시(`startAt`) 내림차순이며 **동점은 `gid` 내림차순**이다.
+* **커서:** 응답의 `nextCursor`를 그대로 다음 요청의 `cursor`로 보낸다. 서버가 만든 **불투명한 문자열**(내부는 마지막 항목의 정렬 기준 시각과 `gid`)이라 클라이언트가 해석하거나 만들지 않는다. `status`를 바꾸면 `cursor`는 새로 시작한다.
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "content": [ ... ],
+    "nextCursor": "MjAyNi0xMS0xN1QxMjowMDowMC4xMjM0NTZ8NDI",
+    "hasNext": true
+  },
+  "error": null
+}
+```
+* **마지막 페이지:** `hasNext`는 `false`, `nextCursor`는 `null`(키는 그대로 있다), `content`에는 남은 항목이 담긴다.
+* **offset 방식과의 차이:** `totalElements`, `totalPages`, `pageNumber`가 없고 임의 페이지로 이동할 수 없다. 대신 깊이와 상관없이 응답 비용이 일정하다(Case 17).
+* **일관성:** 상태(`UPCOMING`/`ONGOING` 등)는 요청 시각 기준으로 계산하므로, 스크롤하는 동안 항목의 상태가 바뀌면(예: 진행 중 → 종료) 다음 페이지에서 그 항목이 빠지거나 다른 상태 목록에 나타날 수 있다.
+* **실패 응답:** `400 INVALID_INPUT` (잘못된 `status`, `cursor`, 범위를 벗어난 `size`), `401 UNAUTHORIZED`
+
 ### 3.4 [GET] 공동구매 상세 조회 (F-GB-03)
 * **Endpoint:** `GET /api/v1/groupbuyings/{gid}`
 * **인증:** 로그인한 사용자(`USER`, `SELLER`)가 조회할 수 있다.
