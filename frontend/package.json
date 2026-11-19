@@ -1,0 +1,13 @@
+{
+  "name": "limited-group-buying-feed-demo",
+  "private": true,
+  "description": "무한 스크롤 시연 페이지의 정적 CSS 빌드(Tailwind + Preline). 산출물은 src/main/resources/static/feed-demo/에 커밋한다.",
+  "scripts": {
+    "build": "tailwindcss -i ./src/input.css -o ../src/main/resources/static/feed-demo/feed-demo.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "preline": "5.1.0",
+    "tailwindcss": "4.3.5"
+  }
+}

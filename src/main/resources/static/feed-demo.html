@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공동구매 무한 스크롤 시연</title>
+<link rel="stylesheet" href="/feed-demo/feed-demo.css">
+<script>
+  // 시스템 설정을 따라 다크 모드 클래스를 맞춘다(Preline 테마는 .dark 클래스로 전환된다)
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const applyScheme = () => document.documentElement.classList.toggle("dark", media.matches);
+  applyScheme(); media.addEventListener("change", applyScheme);
+</script>
+</head>
+<body class="bg-background text-foreground text-sm leading-6 antialiased">
+<main class="mx-auto max-w-2xl px-4 py-6">
+  <h1 class="text-xl font-semibold">공동구매 무한 스크롤 시연</h1>
+  <p class="mt-1 mb-5 text-xs text-muted-foreground-1">
+    서버의 <code class="rounded bg-muted px-1 py-0.5">GET /api/v1/groupbuyings/feed</code>(커서)와
+    <code class="rounded bg-muted px-1 py-0.5">GET /api/v1/groupbuyings</code>(offset)를 같은 화면에서 비교합니다.
+    바닥에 닿으면 다음 페이지를 자동으로 불러옵니다.
+  </p>
+
+  <section id="loginPanel" class="mb-3 rounded-xl border border-layer-line bg-layer p-4 shadow-2xs">
+    <div class="grid gap-2 sm:grid-cols-2">
+      <input id="email" type="email" placeholder="이메일" autocomplete="username"
+        class="block w-full rounded-lg border border-layer-line bg-layer px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground-1 focus:border-primary-focus focus:ring-1 focus:ring-primary-focus focus:outline-hidden">
+      <input id="password" type="password" placeholder="비밀번호 (영문+숫자 8~20자)" autocomplete="current-password"
+        class="block w-full rounded-lg border border-layer-line bg-layer px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground-1 focus:border-primary-focus focus:ring-1 focus:ring-primary-focus focus:outline-hidden">
+    </div>
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      <input id="name" placeholder="이름 (회원가입할 때만)" autocomplete="name"
+        class="block min-w-40 flex-1 rounded-lg border border-layer-line bg-layer px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground-1 focus:border-primary-focus focus:ring-1 focus:ring-primary-focus focus:outline-hidden">
+      <button id="loginBtn" type="button"
+        class="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus:bg-primary-focus focus:outline-hidden disabled:pointer-events-none disabled:opacity-50">로그인</button>
+      <button id="signupBtn" type="button"
+        class="inline-flex items-center gap-x-2 rounded-lg border border-layer-line bg-layer px-4 py-2.5 text-sm font-medium text-layer-foreground hover:bg-layer-hover focus:bg-layer-focus focus:outline-hidden disabled:pointer-events-none disabled:opacity-50">회원가입</button>
+    </div>
+    <p id="loginMsg" class="mt-2 text-xs text-destructive empty:hidden" role="status"></p>
+  </section>
+
+  <section id="app" hidden>
+    <div class="mb-3 rounded-xl border border-layer-line bg-layer p-4 shadow-2xs">
+      <div id="tabs" class="flex flex-wrap gap-2" role="group" aria-label="상태 필터"></div>
+      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label class="inline-flex items-center gap-2"><input type="radio" name="mode" value="cursor" checked class="size-4 accent-primary"> 커서(feed)</label>
+        <label class="inline-flex items-center gap-2"><input type="radio" name="mode" value="offset" class="size-4 accent-primary"> offset(page)</label>
+        <label class="ms-auto inline-flex items-center gap-2">한 번에
+          <select id="size" class="rounded-lg border border-layer-line bg-layer px-2 py-1.5 text-sm text-foreground focus:border-primary-focus focus:outline-hidden">
+            <option>10</option><option selected>20</option><option>50</option>
+          </select> 개</label>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground-1">
+        <span>불러온 항목 <b id="sLoaded" class="text-foreground">0</b></span>
+        <span>요청 <b id="sReq" class="text-foreground">0</b>회</span>
+        <span>마지막 응답 <b id="sMs" class="text-foreground">-</b>ms</span>
+        <span id="sCursor">다음 커서 -</span>
+      </div>
+      <p id="appMsg" class="mt-2 text-xs text-destructive empty:hidden" role="status"></p>
+    </div>
+    <div id="list"></div>
+    <div id="sentinel" class="py-8 text-center text-xs text-muted-foreground-1">스크롤하면 이어서 불러옵니다</div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const STATUS = [["", "전체"], ["UPCOMING", "예정"], ["ONGOING", "진행 중"], ["SOLD_OUT", "품절"], ["ENDED", "종료"]];
+const LABEL = { UPCOMING: "예정", ONGOING: "진행 중", SOLD_OUT: "품절", ENDED: "종료" };
+// Preline 배지 색 패턴(라이트/다크). Tailwind가 이 문자열을 읽어 필요한 클래스만 만든다.
+const BADGE = {
+  ONGOING: "bg-teal-100 text-teal-800 dark:bg-teal-500/10 dark:text-teal-500",
+  UPCOMING: "bg-blue-100 text-blue-800 dark:bg-blue-500/10 dark:text-blue-500",
+  SOLD_OUT: "bg-yellow-100 text-yellow-800 dark:bg-yellow-500/10 dark:text-yellow-500",
+  ENDED: "bg-gray-100 text-gray-800 dark:bg-white/10 dark:text-white",
+};
+const TAB = "rounded-lg border border-layer-line bg-layer px-3 py-1.5 text-sm font-medium text-layer-foreground hover:bg-layer-hover focus:outline-hidden aria-pressed:border-transparent aria-pressed:bg-primary aria-pressed:text-primary-foreground";
+const $ = (id) => document.getElementById(id);
+let token = null;             // 토큰은 메모리에만 둔다(새로고침하면 다시 로그인). 저장소에 쓰지 않는다.
+const state = { status: "", mode: "cursor", cursor: null, page: 0, done: false, loading: false, loaded: 0, requests: 0, epoch: 0 };
+
+async function api(path, options = {}) {
+  const res = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(options.headers || {}) } });
+  let body = null;
+  try { body = await res.json(); } catch (e) { /* 본문이 없을 수 있다 */ }
+  if (!res.ok) { const err = new Error((body && body.error && body.error.message) || ("HTTP " + res.status)); err.status = res.status; throw err; }
+  return body.data;
+}
+
+async function login() {
+  $("loginMsg").textContent = "";
+  try {
+    const data = await api("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value }) });
+    token = data.accessToken;
+    $("loginPanel").hidden = true; $("app").hidden = false;
+    reset();
+  } catch (e) { $("loginMsg").textContent = "로그인 실패: " + e.message; }
+}
+
+async function signup() {
+  $("loginMsg").textContent = "";
+  try {
+    await api("/api/v1/auth/signup", { method: "POST", body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value, name: $("name").value.trim() }) });
+    $("loginMsg").textContent = "가입했습니다. 이제 로그인하세요.";
+  } catch (e) { $("loginMsg").textContent = "회원가입 실패: " + e.message; }
+}
+
+function won(n) { return n.toLocaleString("ko-KR") + "원"; }
+
+function render(item) {
+  const el = document.createElement("article");
+  el.className = "mb-2.5 rounded-xl border border-layer-line bg-layer p-4 shadow-2xs";
+  const h = document.createElement("h3"); h.className = "flex flex-wrap items-center gap-2 text-base font-semibold";
+  h.append(document.createTextNode(item.product.name + " " + item.round + "차"));
+  const badge = document.createElement("span");
+  badge.className = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium " + (BADGE[item.status] || BADGE.ENDED);
+  badge.textContent = LABEL[item.status] || item.status; h.appendChild(badge);
+  const meta = document.createElement("p"); meta.className = "mt-0.5 text-xs text-muted-foreground-1";
+  meta.textContent = item.storeName + " · 남은 수량 " + item.remainingQty + "/" + item.qtyLimited + " · gid " + item.gid;
+  const price = document.createElement("p"); price.className = "mt-2 font-semibold";
+  const base = document.createElement("s"); base.className = "me-2 font-normal text-muted-foreground-1"; base.textContent = won(item.product.basePrice);
+  price.append(base, document.createTextNode(won(item.priceGroupbuying) + " (" + item.discountRate + "% 할인)"));
+  const period = document.createElement("p"); period.className = "mt-1 text-xs text-muted-foreground-1";
+  period.textContent = item.startAt.replace("T", " ").slice(0, 16) + " ~ " + item.endAt.replace("T", " ").slice(0, 16);
+  el.append(h, meta, price, period);
+  return el;
+}
+
+function updateStats(ms) {
+  $("sLoaded").textContent = state.loaded; $("sReq").textContent = state.requests;
+  if (ms != null) $("sMs").textContent = ms;
+  $("sCursor").textContent = state.mode === "cursor" ? ("다음 커서 " + (state.cursor ? state.cursor.slice(0, 12) + "…" : (state.done ? "없음(끝)" : "-"))) : ("다음 페이지 " + (state.done ? "없음(끝)" : state.page));
+}
+
+async function loadMore() {
+  if (state.loading || state.done || !token) return;
+  state.loading = true; $("appMsg").textContent = "";
+  const epoch = state.epoch, size = $("size").value;
+  const params = new URLSearchParams({ size });
+  if (state.status) params.set("status", state.status);
+  let path;
+  if (state.mode === "cursor") { if (state.cursor) params.set("cursor", state.cursor); path = "/api/v1/groupbuyings/feed?" + params; }
+  else { params.set("page", state.page); path = "/api/v1/groupbuyings?" + params; }
+  const t0 = performance.now();
+  try {
+    const data = await api(path);
+    if (epoch !== state.epoch) return;                    // 탭을 바꾸는 사이에 도착한 옛 응답은 버린다
+    const ms = Math.round(performance.now() - t0);
+    const frag = document.createDocumentFragment();
+    data.content.forEach((item) => frag.appendChild(render(item)));
+    $("list").appendChild(frag);
+    state.loaded += data.content.length; state.requests += 1;
+    if (state.mode === "cursor") { state.cursor = data.nextCursor; state.done = !data.hasNext; }
+    else { state.page += 1; state.done = data.last; }
+    $("sentinel").textContent = state.done ? (state.loaded === 0 ? "항목이 없습니다" : "끝까지 다 읽었습니다") : "스크롤하면 이어서 불러옵니다";
+    updateStats(ms);
+  } catch (e) {
+    if (e.status === 401) { token = null; $("app").hidden = true; $("loginPanel").hidden = false; $("loginMsg").textContent = "로그인이 만료되었습니다. 다시 로그인하세요."; }
+    else { $("appMsg").textContent = "불러오지 못했습니다: " + e.message; }
+  } finally {
+    if (epoch === state.epoch) state.loading = false;
+  }
+  // 첫 화면이 짧아서 바닥이 이미 보이면 계속 채운다
+  if (epoch === state.epoch && !state.done && $("sentinel").getBoundingClientRect().top < window.innerHeight) loadMore();
+}
+
+function reset() {
+  state.epoch += 1; state.cursor = null; state.page = 0; state.done = false; state.loading = false; state.loaded = 0; state.requests = 0;
+  $("list").replaceChildren(); $("sMs").textContent = "-"; updateStats(null);
+  loadMore();
+}
+
+function buildTabs() {
+  STATUS.forEach(([value, label]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = TAB; b.textContent = label; b.setAttribute("aria-pressed", String(value === ""));
+    b.addEventListener("click", () => {
+      state.status = value;
+      document.querySelectorAll("#tabs button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      reset();
+    });
+    $("tabs").appendChild(b);
+  });
+}
+
+document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", () => { state.mode = r.value; reset(); }));
+$("size").addEventListener("change", reset);
+$("loginBtn").addEventListener("click", login);
+$("signupBtn").addEventListener("click", signup);
+$("password").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+buildTabs();
+new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: "300px" }).observe($("sentinel"));
+</script>
+</body>
+</html>
