@@ -1,5 +1,6 @@
 -- 시연용 데이터(개발 DB). 기존 데이터를 지우지 않는다(INSERT IGNORE, 고정 id 9001~9004라 여러 번 실행해도 같은 결과).
--- 사용: (echo "SET @rows=600;"; cat load-tests/seed_demo.sql) | docker exec -i -e MYSQL_PWD=<root 비밀번호> limited-gb-mysql mysql -uroot groupbuying
+-- 사용: (echo "SET @rows=600;"; cat load-tests/seed_demo.sql) | docker exec -i -e MYSQL_PWD=<root 비밀번호> limited-gb-mysql mysql -uroot --default-character-set=utf8mb4 groupbuying
+-- 주의: --default-character-set=utf8mb4를 빼면 한글이 깨져 저장된다. 컨테이너의 LANG이 비어 있어 mysql 클라이언트가 latin1로 연결하기 때문이다(2026-11-19 겪음, 상품명이 "ì½˜ì„œíŠ¸..."로 보임).
 -- 상태 분포(목록 시연이 보기 좋게): ONGOING 30%, UPCOMING 20%, SOLD_OUT 20%, ENDED 30%. 측정용 seed_list.sql(ENDED 90%)과 다르다.
 SET SESSION cte_max_recursion_depth = 2000000;
 

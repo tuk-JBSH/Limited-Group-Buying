@@ -64,7 +64,7 @@ docker compose up -d mysql      # MySQL 8.0 (포트 3307)
 - 부하 측정 스크립트와 사용법: [`load-tests/`](load-tests), AWS 환경 자동 생성·측정·삭제: [`load-tests/aws/bench.py`](load-tests/aws/bench.py)
 
 ## 무한 스크롤 시연 페이지
-앱을 띄우고 `http://localhost:8080/feed-demo.html`을 열면 됩니다. 회원가입 후 로그인하면 상태 탭(전체·예정·진행 중·품절·종료), **커서(`/feed`) 대 offset(`/groupbuyings`) 방식 전환**, 한 번에 불러올 개수, 불러온 항목·요청 횟수·마지막 응답 시간·다음 커서를 보면서, 바닥에 닿을 때마다 다음 페이지를 이어서 불러옵니다. 개발 DB가 비어 있으면 `load-tests/seed_demo.sql`로 시연용 데이터 600건을 넣습니다(기존 데이터를 지우지 않음).
+앱을 띄우고 `http://localhost:8080/feed-demo.html`을 열면 됩니다. 회원가입 후 로그인하면 상태 탭(전체·예정·진행 중·품절·종료), **커서(`/feed`) 대 offset(`/groupbuyings`) 방식 전환**, 한 번에 불러올 개수, 불러온 항목·요청 횟수·마지막 응답 시간·다음 커서를 보면서, 바닥에 닿을 때마다 다음 페이지를 이어서 불러옵니다. 개발 DB가 비어 있으면 `load-tests/seed_demo.sql`로 시연용 데이터 600건을 넣습니다(기존 데이터를 지우지 않음. 파일 머리말의 명령처럼 **`--default-character-set=utf8mb4`를 붙여야** 한글이 깨지지 않습니다).
 
 | 다크 | 라이트 |
 |---|---|
