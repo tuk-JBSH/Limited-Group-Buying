@@ -2,6 +2,7 @@ package com.groupbuying.domain.groupbuying;
 
 import com.groupbuying.common.exception.BusinessException;
 import com.groupbuying.common.exception.ErrorCode;
+import com.groupbuying.common.response.CursorResponse;
 import com.groupbuying.common.response.PageResponse;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingCreateRequest;
 import com.groupbuying.domain.groupbuying.dto.GroupBuyingDetailResponse;
@@ -43,6 +44,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class GroupBuyingService {
+    private final static Sort ENDED_SORT = Sort.by(Sort.Direction.DESC, "endAt", "gid");
+    private final static Sort NOT_ENDED_SORT = Sort.by(Sort.Direction.DESC, "startAt", "gid");
+
     private final SellerRepository sellerRepository;
     private final ProductRepository productRepository;
     private final ProductSellerRepository productSellerRepository;
@@ -111,7 +115,7 @@ public class GroupBuyingService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("startAt").descending());
+        Pageable pageable = PageRequest.of(page, size, NOT_ENDED_SORT);
         LocalDateTime now = LocalDateTime.now();
         List<Long> ids;
         LongSupplier loader;
@@ -130,8 +134,7 @@ public class GroupBuyingService {
                 loader = () -> groupBuyingRepository.findAllGidWithSoldOutCount(now);
             }
             case ENDED -> {
-                pageable = PageRequest.of(page, size,
-                        Sort.by(Sort.Order.desc("endAt"), Sort.Order.desc("gid")));
+                pageable = PageRequest.of(page, size, ENDED_SORT);
                 ids = groupBuyingRepository.findAllGidWithEnded(now, pageable);
                 loader = () -> groupBuyingRepository.findAllGidWithEndedCount(now);
             }
@@ -144,8 +147,91 @@ public class GroupBuyingService {
         }
         long total = groupBuyingCountCache.count(status, now, loader);
         Page<Long> pages = new PageImpl<>(ids, pageable, total);
+        List<GroupBuyingListItemResponse> list = toListItems(ids, now);
 
-        List<GroupBuying> gbs = groupBuyingRepository.findAllWithProductAndSellerByGidIn(pages.getContent());
+        return PageResponse.from(pages, list);
+    }
+
+    @Transactional(readOnly = true)
+    public CursorResponse<GroupBuyingListItemResponse>
+    getGroupBuyingFeed(GroupBuyingStatus status, String cursor, int size){
+        if(!(size >= 1 && size <= 100)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        List<Long> gids;
+
+        GroupBuyingCursor decoded = (cursor == null) ? null : GroupBuyingCursor.decode(cursor);
+        gids = (decoded == null) ?
+                findFirstPageIds(status, size, now) : findIdsAfter(status, decoded, size, now);
+
+        boolean hasNext = gids.size() > size;
+        List<Long> shown = hasNext ? gids.subList(0, size) : gids;       // 응답에 담을 id
+        List<GroupBuyingListItemResponse> list = toListItems(shown, now);
+
+        String nextCursor = null;                                       // 마지막 페이지면 null
+        if (hasNext) {
+            GroupBuyingListItemResponse last = list.getLast();          // 담은 것 중 마지막 항목
+            LocalDateTime at = (status == GroupBuyingStatus.ENDED) ? last.getEndAt() : last.getStartAt();
+            nextCursor = new GroupBuyingCursor(at, last.getGid()).encode();
+        }
+        return CursorResponse.of(list, nextCursor, hasNext);
+    }
+
+    private List<Long> findFirstPageIds(GroupBuyingStatus status, int size, LocalDateTime now){
+        switch(status) {
+            case UPCOMING -> {
+                return groupBuyingRepository.findAllGidWithUpcoming(now,
+                        PageRequest.of(0, size+1, NOT_ENDED_SORT));
+            }
+            case ONGOING -> {
+                return groupBuyingRepository.findAllGidWithOngoing(now,
+                        PageRequest.of(0, size+1, NOT_ENDED_SORT));
+            }
+            case SOLD_OUT -> {
+                return groupBuyingRepository.findAllGidWithSoldOut(now,
+                        PageRequest.of(0, size+1, NOT_ENDED_SORT));
+            }
+            case ENDED -> {
+                return groupBuyingRepository.findAllGidWithEnded(now,
+                        PageRequest.of(0, size+1, ENDED_SORT));
+            }
+            case null -> {
+                return groupBuyingRepository.findAllGid(
+                        PageRequest.of(0, size+1, NOT_ENDED_SORT));
+
+            }
+        }
+    }
+
+    private List<Long> findIdsAfter(GroupBuyingStatus status, GroupBuyingCursor cursor, int size, LocalDateTime now){
+        switch(status) {
+            case UPCOMING -> {
+                return groupBuyingRepository.findAllGidWithUpcomingAfter(cursor.at(), cursor.gid(),
+                        now, PageRequest.of(0, size+1));
+            }
+            case ONGOING -> {
+                return groupBuyingRepository.findAllGidWithOngoingAfter(cursor.at(), cursor.gid(),
+                        now, PageRequest.of(0, size+1));
+            }
+            case SOLD_OUT -> {
+                return groupBuyingRepository.findAllGidWithSoldOutAfter(cursor.at(), cursor.gid(),
+                        now, PageRequest.of(0, size+1));
+            }
+            case ENDED -> {
+                return groupBuyingRepository.findAllGidWithEndedAfter(cursor.at(), cursor.gid(),
+                        now, PageRequest.of(0, size+1));
+            }
+            case null -> {
+                return groupBuyingRepository.findAllGidAfter(cursor.at(), cursor.gid(),
+                        PageRequest.of(0, size+1));
+            }
+        }
+    }
+
+    private List<GroupBuyingListItemResponse> toListItems(List<Long> ids, LocalDateTime now){
+        List<GroupBuying> gbs = groupBuyingRepository.findAllWithProductAndSellerByGidIn(ids);
         for(GroupBuying gb : gbs) {
             if(gb == null) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
         }
@@ -153,9 +239,7 @@ public class GroupBuyingService {
         Map<Long, GroupBuying> gbByGid = gbs.stream()
                 .collect(Collectors.toMap(GroupBuying::getGid, Function.identity()));
 
-        List<GroupBuyingListItemResponse> list = pages.getContent().stream()
-                .map((gid)->GroupBuyingListItemResponse.from(gbByGid.get(gid), now)).toList();
-
-        return PageResponse.from(pages, list);
+        return ids.stream().map((gid)->
+                GroupBuyingListItemResponse.from(gbByGid.get(gid), now)).toList();
     }
 }
