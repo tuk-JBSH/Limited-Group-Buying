@@ -75,6 +75,13 @@ docker compose up -d mysql      # MySQL 8.0 (포트 3307)
 - 정적 파일 두 곳(`/feed-demo.html`, `/feed-demo/**`)만 로그인 없이 열리고, 데이터 API는 그대로 로그인이 필요합니다. 토큰은 메모리에만 두고, 서버에서 받은 문자열은 `textContent`로만 넣습니다.
 - 스타일은 Tailwind CSS v4 + Preline 테마 토큰으로 빌드한 CSS 한 파일입니다([`frontend/README.md`](frontend/README.md)). 빌드 결과를 커밋해서 Java 쪽에는 Node가 필요 없습니다.
 
+## 배포 자동화(CD)
+GitHub Actions 수동 실행(`Deploy`)으로 JAR를 만들어 S3에 올리고, SSM으로 서버(EC2)에서 교체·재시작합니다. `/actuator/health`가 200이 아니면 직전 JAR로 되돌리고 워크플로를 실패시킵니다. 이 흐름을 AWS에서 실제로 실행해 첫 배포 성공(워크플로 2분 24초)과 롤백(깨진 JAR 배포 후 복구)을 확인했고, 시험용 리소스는 모두 삭제했습니다.
+
+- 인증은 GitHub OIDC를 쓰려 했으나 무료 플랜에서 막혀 있어(서비스 제어 정책의 명시적 거부) 최소 권한 IAM 사용자 키를 썼습니다. 운영에서는 OIDC를 권장합니다.
+- 한계: 수동 실행, 단일 서버(교체 중 짧은 중단), 롤백 직후 헬스체크 보강 코드는 실행 시험을 하지 않았습니다.
+- 자세한 내용과 검증 표: [`docs/aws_notes.md`](docs/aws_notes.md)의 "수동 배포(CD) 구성과 검증", 배포 대상 생성·삭제: [`load-tests/aws/cd_env.py`](load-tests/aws/cd_env.py)
+
 ## 문서 지도
 | 문서 | 내용 |
 |---|---|
