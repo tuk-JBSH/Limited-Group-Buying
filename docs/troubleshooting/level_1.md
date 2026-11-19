@@ -1145,3 +1145,9 @@ Case 14~16에서 목록 한 번이 DB에서 읽는 행이 약 4.3천이었다(�
 - 테스트(`GroupBuyingKeysetQueryTest`): 시작·종료 시각이 같은 동점과 경계(`start == now`, `end == now`)를 일부러 포함한 데이터에서, 페이지 크기 1·2·3·7·1000으로 키셋으로 끝까지 이어 읽은 결과가 offset으로 한 번에 읽은 결과와 같은 순서·같은 집합이고 중복이 없다. 네 상태의 합이 전체와 같다. 변이 4개(동점 처리 제거, `ENDED` 커서 열 오류, `ONGOING` 조건 복붙 오류, 괄호 제거)를 모두 검출. 커서가 전진하지 않을 때 무한 반복하지 않도록 반복 상한을 두었다.
 - 아직 안 한 것: 서비스·API(슬라이스 2·3), 앱 수준 응답 시간(스크롤 세션 k6), 쓰기 비용.
 
+### 후속 4: 커서 API 완성 (2026-11-19) — 슬라이스 2·3/3
+- `GroupBuyingCursor`(마지막 항목의 `(정렬 기준 시각, gid)`를 URL-safe Base64로 만든 불투명 문자열, 마이크로초 보존, 잘못된 값은 `INVALID_INPUT`), `CursorResponse<T>`(`content`, `nextCursor`, `hasNext`), 서비스 `getGroupBuyingFeed`(`size + 1`건 조회로 `hasNext` 판단, 응답의 마지막 항목으로 다음 커서), 컨트롤러 `GET /api/v1/groupbuyings/feed`. 기존 offset API는 유지하고 같은 정렬 상수와 응답 변환(`toListItems`)을 공유하며 `gid` 동점 정렬을 더했다.
+- 테스트: 커서 값(왕복·URL-safe·잘못된 입력 14종), 응답 JSON 모양, 서비스(모든 상태·페이지 크기에서 feed를 끝까지 따라간 결과가 offset 결과와 같은 순서·같은 집합), 컨트롤러(HTTP로 `nextCursor`를 따라가 offset API와 비교, 401, 잘못된 `status`·`size`·`cursor`는 400). 변이(다음 커서 기준 항목, `ENDED`의 `endAt`, `hasNext` 비교, `size + 1`, 컨트롤러의 `null` 처리 등)를 모두 검출.
+- 개발 중 겪은 것: (1) 서비스에 도메인 값을 주입 필드로 잘못 넣어 컴파일은 되는데 앱이 시작되지 않음(마지막 `Caused by`가 원인), (2) 컨트롤러에서 `cursor`를 `String.valueOf`로 넘기면 `null`이 `"null"` 문자열이 되어 첫 페이지가 항상 400, (3) 키셋 테스트 도우미는 커서가 전진하지 않을 때 무한 반복하지 않게 상한이 필요.
+- 아직 안 한 것: 앱 수준 스크롤 세션 측정(offset 대 커서 응답 시간), 데이터 규모 확대 측정, 쓰기 비용 영향.
+
