@@ -30,6 +30,9 @@ public class User {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(nullable = true)
+    private LocalDateTime deletedAt;
+
     @Column(nullable = false)
     @Getter
     @Enumerated(EnumType.STRING)
@@ -49,5 +52,17 @@ public class User {
     @PrePersist
     void prePersist() {
         createdAt = LocalDateTime.now();
+    }
+
+    public boolean isWithdrawn(){
+        return deletedAt != null;
+    }
+
+    public void withdraw(LocalDateTime now, String unusablePassword){
+        if(isWithdrawn()){ throw new IllegalStateException("이미 탈퇴한 사용자입니다."); }
+        email = "deleted-" + uid + "@deleted.invalid";
+        name = "탈퇴한 회원";
+        password = unusablePassword;
+        deletedAt = now;
     }
 }
