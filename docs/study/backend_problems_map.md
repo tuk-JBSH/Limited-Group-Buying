@@ -15,7 +15,7 @@
 | 9 | **정렬과 어긋난 필터(활성 행 건너뛰기)** | SOLD_OUT·ENDED가 0페이지부터 수천–수만 행을 읽음 | 생성열 + 복합 인덱스(V5), ENDED는 `endAt` 정렬 + 인덱스(V6) | `Innodb_rows_read` 전후 | Case 17 |
 | 10 | **깊은 offset** | 깊을수록 읽는 행이 늘어남 | **커서(keyset) API** | 스크롤 세션 측정(로컬·AWS) | Case 18, `keyset_cursor.md` |
 | 11 | **병목이 어디인지 모름** | 느린데 DB인지 풀인지 스레드인지 | Actuator + Micrometer 지표(풀 대기, 스레드, CPU) | `sample_metrics.py` | Case 5, 13, `monitoring.md` |
-| 12 | **앱이 여러 대일 때** | 서버마다 캐시 건수가 달라짐, DB가 천장 | 불일치 크기를 측정해 한계로 기록 | AWS 2대 + ALB | Case 16 |
+| 12 | **앱이 여러 대일 때** | 서버마다 캐시 건수가 달라짐, 처리량이 늘지 않음(DB가 천장일 가능성, 확정하지 못함) | 불일치 크기를 측정해 한계로 기록 | AWS 2대 + ALB | Case 16 |
 | 13 | **배포와 롤백** | 새 JAR가 안 뜨면 서비스가 죽은 채 | 헬스체크 + 이전 JAR 복구 | 깨진 JAR로 롤백 시험 | `aws_notes.md`, `cd_aws.md` |
 
 ## N+1: 무엇이고, 이 프로젝트에서 어떻게 막았나
