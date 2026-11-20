@@ -26,6 +26,6 @@ private static final String[] FEED_FRONT_PATHS = {"/feed-demo.html", "/feed-demo
   - 규칙 순서는 그대로 중요하다: `permitAll`은 `anyRequest().authenticated()`보다 **앞**에 쓴다(위에서부터 첫 일치).
 - **같은 기법의 다른 사례(이 프로젝트):**
   - `GroupBuyingService`의 `ENDED_SORT`, `NOT_ENDED_SORT`(`Sort` 상수): 쿼리마다 정렬을 새로 만들지 않고 이름 있는 상수로 재사용.
-  - `GroupBuyingCountCache`의 `CacheKey`(`enum`): `null`을 키로 쓸 수 없어서 의미를 가진 전용 키를 둠.
+  - `GroupBuyingCountCache`의 `CacheKey`(`private enum`): `null`을 키로 쓸 수 없어서 의미를 가진 전용 키를 둠. 선택지 비교, `valueOf(status.name())`의 약한 고리와 보완 테스트는 `docs/study/count_cache.md` §8.
   - 에러 코드는 `ErrorCode` `enum`에 모아 상태 코드·메시지를 한 곳에서 관리.
 - **언제 상수로 올리고 언제 두는가:** 같은 값이 두 번 이상 쓰이거나, 값에 이름을 붙이면 읽기 쉬워질 때 올린다. 한 번만 쓰이고 뜻이 자명하면(`"/"`처럼) 그대로 둬도 된다.
