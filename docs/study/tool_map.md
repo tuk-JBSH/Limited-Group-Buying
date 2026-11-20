@@ -42,3 +42,32 @@
 | 앱 내부 상태(풀·스레드·CPU·요청)를 숫자로 보기 | Spring Boot Actuator + Micrometer, `/actuator/metrics` | `org.springframework.boot:spring-boot-starter-actuator` | 부하 중 병목이 풀·스레드·DB 중 어디인지 가르려고. 노출 엔드포인트와 인증 범위를 최소로 (`docs/study/monitoring.md`) |
 | 로드밸런서·오케스트레이터가 앱 상태 확인하기 | `/actuator/health`만 로그인 없이 허용 | `SecurityConfig`의 `permitAll()`을 `anyRequest()` 앞에 | DB 연결까지 검사해 "앱은 떠 있는데 DB가 끊긴" 상태도 잡음. 상세(`show-details`)는 숨겨 내부 정보 노출을 막음 |
 | 스크립트에서 경과 시간 재기 | `time.monotonic()` (파이썬), 벽시계 `time.time()`은 시각 표시용 | 파이썬 표준 | 벽시계는 시간 동기화로 점프해 간격 계산이 틀어짐 |
+
+## 추가: 목록 성능·AWS 배포·프런트 (2026-11-20)
+
+| 하려는 일 | 쓰는 것 | 출처 (import / 의존성) | 왜 |
+|---|---|---|---|
+| 쿼리가 DB에서 한 일의 양 재기 | 세션 상태 `Innodb_rows_read`의 전후 차이 | MySQL `SHOW SESSION STATUS LIKE 'Innodb_rows_read'` | 응답 시간은 잡음이 크지만 "읽은 행 수"는 같은 쿼리에서 거의 재현된다. 단, 읽은 행 수는 작업량이지 응답 시간이 아니다(Case 17) |
+| 쿼리가 인덱스를 쓰는지, 얼마나 훑는지 보기 | `EXPLAIN`, `EXPLAIN ANALYZE` | MySQL 8 | `Backward index scan`, `Using filesort` 같은 문구로 인덱스 순서가 정렬에 쓰였는지 확인 |
+| 정렬 순서와 어긋난 필터 때문에 행을 많이 건너뛸 때 | 생성열(`GENERATED ALWAYS AS (...) STORED`) + 복합 인덱스 `(생성열, 정렬열)` | MySQL 8 / Flyway 마이그레이션 | 두 열을 비교하는 식(`qty_sold >= qty_limited`)은 인덱스 범위 조건이 못 된다. "한 열 = 상수"로 바꾸면 앞 열을 등호로 고정해 정렬 열 순서가 그대로 살아 앞에서 `LIMIT`만큼만 읽는다 |
+| 끝없이 내려가는 목록(무한 스크롤) | 커서(keyset) 방식: `WHERE (k < :c OR (k = :c AND gid < :g)) ORDER BY k DESC, gid DESC LIMIT size+1` | JPQL / `docs/study/keyset_cursor.md` | `OFFSET`은 앞의 행을 읽고 버려서 깊을수록 느리다. 커서는 "마지막으로 본 위치 다음"부터 읽어 깊이와 무관하다 |
+| 다음 페이지가 있는지 알기 | `size + 1`개를 읽어 남으면 `hasNext = true`, 하나는 버림 | 서비스 코드 | 건수 쿼리 없이 판단 |
+| 커서를 클라이언트에 줄 때 내용을 감추기 | URL-safe Base64(패딩 없음) | `java.util.Base64.getUrlEncoder().withoutPadding()` | 형식을 바꿔도 클라이언트가 의존하지 않게 "그대로 돌려주는 문자열"로 다룸. 암호화는 아니다 |
+| DB 스키마 변경을 코드처럼 관리 | Flyway `V번호__설명.sql` | `spring-boot-starter-flyway` 계열 / `src/main/resources/db/migration` | 적용된 파일은 체크섬이 기록되므로 **수정하지 않고** 새 번호로 추가. 기존 DB에 늦게 도입하면 `baselineOnMigrate`로 우회하지 말고 초기화 |
+| 실제 MySQL로 통합 테스트 | Testcontainers | `org.testcontainers` / Docker 필요 | H2와 달리 인덱스·생성열·락 동작이 운영과 같다. Docker가 꺼져 있으면 컨텍스트 로드 오류가 난다 |
+| 앱 상태·헬스 확인용 엔드포인트만 열기 | `/actuator/health`만 `permitAll`, 노출은 `health,metrics`로 제한 | `SecurityConfig` / `starter-actuator` | `permitAll` 규칙은 `anyRequest().authenticated()`보다 **앞**에 써야 한다(규칙은 위에서부터 첫 일치) |
+| 생성자 주입이 되는 필드 구분 | `@RequiredArgsConstructor`는 `private final` 필드를 **전부** 주입 대상으로 만든다 | `lombok` | 빈이 아닌 `record`를 `final`로 두면 컨텍스트 로드가 실패한다(`GroupBuyingCursor` 사례) |
+| EC2에 SSH 없이 명령 실행 | SSM `send-command` + `AWS-RunShellScript` | AWS Systems Manager / EC2 역할에 `AmazonSSMManagedInstanceCore` | 인바운드 포트를 열지 않고 IAM 권한으로 제어. 명령은 비동기라 `get-command-invocation`으로 상태를 읽어야 한다 |
+| 서버에서 앱을 상시 실행·재시작 | systemd 유닛(`EnvironmentFile`, `Restart=on-failure`) | `/etc/systemd/system/*.service` | 부팅 시 자동 시작, 비밀값은 권한 600의 환경 파일로 분리 |
+| 배포가 잘못됐을 때 되돌리기 | 교체 전 `app.jar.prev` 백업 + 헬스체크 실패 시 복구 | `deploy.yml`의 서버 스크립트 | 헬스체크는 재시작 직후부터 최대 90초. 롤백 뒤에도 헬스체크를 돌려야 복구 성공을 안다 |
+| GitHub Actions에서 AWS 인증 | 권장은 OIDC(키 없음). 불가하면 최소 권한 IAM 사용자 키를 Secrets에 | `aws-actions/configure-aws-credentials` | OIDC는 이 무료 플랜 계정에서 SCP로 막혀 있었다. 키 방식은 권한을 좁히고(S3 `app/*` 쓰기, 태그 조건 `ssm:resourceTag/Name`) 끝나면 삭제 |
+| "권한이 있는데 거부"의 원인 찾기 | 오류 문구의 `explicit deny in a service control policy` | AWS Organizations SCP | 명시적 거부는 어떤 역할 권한으로도 뒤집을 수 없다. 계정 정책의 한계로 받아들이고 대안을 고른다 |
+| 리소스를 만들고 지우는 일을 반복 가능하게 | 파이썬 스크립트(`bench.py`, `cd_env.py`)로 `up`/`down`/`status` | `load-tests/aws/` | 만들 때 상태 파일을 남기고, 지운 뒤 계정 조회로 남은 것이 0인지 확인 |
+| JS 없이 CSS만 빌드해 쓰기 | Tailwind CSS v4 CLI로 빌드한 CSS를 커밋 | `frontend/` / `npm run build` | Java 쪽은 Node 없이 정적 파일만 제공. Preline의 의미 토큰(`bg-layer`, `border-line-3`)으로 다크 모드 색을 한곳에서 관리 |
+| 스크롤 끝에 닿으면 다음 목록 불러오기 | `IntersectionObserver` + `rootMargin` | 브라우저 표준 API | 스크롤 이벤트를 계속 듣지 않고 "끝 표식이 보이면" 한 번 호출. `rootMargin`으로 미리 불러옴 |
+| 서버가 준 문자열을 화면에 안전하게 넣기 | `textContent` | 브라우저 표준 API | `innerHTML`은 문자열 안의 태그를 실행해 XSS가 된다 |
+| 클라이언트의 한글이 DB에서 깨질 때 | `mysql --default-character-set=utf8mb4` | MySQL 클라이언트 | 컨테이너의 `LANG`이 비어 있으면 클라이언트 기본이 `latin1`이라 한글이 이중 인코딩된다(Case 18) |
+| 마크다운에서 범위(`30~40`)가 취소선으로 보일 때 | 숫자 범위에 en dash(`–`)를 쓴다 | GFM | 한 줄에 `~`가 두 개 이상이면 그 사이가 취소선이 된다 |
+| URL·경로 같은 문자열 묶음을 이름 붙여 재사용 | `private static final String[] XXX_PATHS` + `requestMatchers(XXX_PATHS)` | Java 문법 / Spring Security | 의도를 이름으로 말하고, 여러 곳에서 쓰는 값을 한 곳에서 고친다. `static final`은 주입 대상이 아니다(`docs/study/spring_basics.md`) |
+| N+1이 없는지 확인 | 건수를 달리해도 SELECT 수가 같음을 단언하는 테스트(Hibernate 통계) | `org.hibernate.stat.Statistics` | 결과는 맞게 나오고 느려지기만 해서 눈으로 못 잡는다(`docs/study/backend_problems_map.md`) |
+| 서버 파일의 권한 읽기·고치기 | `ls -l`, `chmod 600`, `chown` | 리눅스 | 비밀번호가 든 환경 파일을 소유자만 읽게(`docs/study/linux_aws_basics.md`) |

@@ -36,8 +36,30 @@
 - 큐는 순서대로 처리하는 도구다. 중복 제거가 없어 20개 작업이 20번 실행되고, 결과를 돌려받을 `Future`, 상태별 분리, 유효하면 즉시 반환하는 빠른 경로를 따로 만들어야 한다. `compute`는 "같은 키는 한 번에 하나, 다른 키는 독립"을 이미 제공한다.
 - 운영에서는 직접 만들기보다 **Caffeine**(만료 + 같은 키 한 번만 로딩) 같은 검증된 라이브러리를 쓰는 편이 흔하다. 여기서는 원리를 겪어 보려고 직접 구현.
 
-## 8. `null` 상태(전체)를 키로 쓰지 않는 이유
-- `ConcurrentHashMap`은 `null` 키를 받지 않는다. 전체를 뜻하는 **전용 키 enum**(`CacheKey.ALL` 등)을 둔다. 도메인 enum(`GroupBuyingStatus`)에 `ALL`을 섞지 않는다(다른 `switch`에서 처리 누락이 생김).
+## 8. `null` 상태(전체)를 키로 쓰지 않는 이유: 전용 키 `enum` 기법
+**문제.** 목록의 `status`는 "전체"일 때 `null`이다. 그런데 `ConcurrentHashMap`은 `null` 키를 받지 않아서(`NullPointerException`) `cache.get(status)`를 그대로 쓸 수 없다.
+
+**선택지 3가지와 고른 이유**
+| 방법 | 문제 |
+|---|---|
+| `GroupBuyingStatus`에 `ALL`을 추가 | 도메인 enum을 캐시 사정으로 오염시킨다. 다른 `switch`·검증이 `ALL`을 처리해야 하고, "전체 상태"라는 존재하지 않는 상태가 생긴다 |
+| 문자열 센티널(`"__ALL__"`) | 오타를 컴파일러가 못 잡고, 상태와 문자열이 섞인 키 타입이 된다 |
+| **캐시 안에 `private enum CacheKey { ALL, UPCOMING, ONGOING, SOLD_OUT, ENDED }`** | 캐시만 아는 키라 도메인은 그대로이고, 값이 닫힌 집합이라 오타가 컴파일 오류다 |
+
+**코드가 하는 일.**
+```java
+private enum CacheKey { ALL, UPCOMING, ONGOING, SOLD_OUT, ENDED }
+...
+CacheKey key = (status == null) ? CacheKey.ALL : CacheKey.valueOf(status.name());
+```
+- `null`이면 `ALL`, 아니면 **이름이 같은** 키로 바꾼다(`status.name()`은 `"ONGOING"` 같은 문자열, `valueOf`가 그 이름의 enum 상수를 찾는다).
+- 맵의 키 타입이 `CacheKey`라서 `null`이 들어갈 길이 없다.
+- `enum` 상수는 항상 같은 객체라 `equals`·`hashCode`가 빠르고 안전하다. `private`이라 클래스 밖에서는 이 키를 만들 수도 없다.
+
+**이 기법의 약한 고리와 대응.**
+- `valueOf(status.name())`는 **이름이 같다는 약속**에 기댄다. 나중에 `GroupBuyingStatus`에 새 값(예: `CANCELLED`)을 추가하고 `CacheKey`를 빠뜨리면, 컴파일은 되지만 그 상태로 목록을 요청할 때 `IllegalArgumentException`이 난다(운영에서야 발견).
+- 그래서 `GroupBuyingStatus`의 **모든 값**을 돌며 캐시에 넣어 보는 테스트를 추가했다(`everyStatusMapsToACacheKey`). 새 상태를 추가하고 키를 빠뜨리면 테스트가 먼저 실패한다. 기존 테스트는 상태 4개를 직접 나열해서, 새 상태가 생겨도 잡지 못했다.
+- 대안으로 `switch`식(`case ONGOING -> CacheKey.ONGOING ...`)을 쓰면 새 상태를 빠뜨릴 때 컴파일이 실패한다(철저한 `switch`). 대신 코드가 길어진다. 이 프로젝트는 간결함을 택하고 테스트로 보완했다.
 
 ## 9. `PageImpl`의 건수 보정 (테스트로 고정)
 - `new PageImpl<>(content, pageable, total)`은 페이지가 덜 찼는데 `content`가 `total`보다 많으면 건수를 `offset + content 개수`로 올려 잡는다. 캐시된 건수가 모자란 경우 마지막 페이지에서 저절로 보정되지만, 건수가 실제보다 많은 경우(삭제)는 TTL이 지나야 반영된다.

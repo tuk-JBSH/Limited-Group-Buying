@@ -72,6 +72,16 @@ class GroupBuyingCountCacheTest {
     }
 
     @Test
+    @DisplayName("GroupBuyingStatus의 모든 값이 캐시 키로 변환된다(새 상태를 추가하고 캐시 키를 빠뜨리면 여기서 실패)")
+    void everyStatusMapsToACacheKey() {
+        GroupBuyingCountCache cache = new GroupBuyingCountCache(5000);
+
+        for (GroupBuyingStatus status : GroupBuyingStatus.values()) {
+            assertThat(cache.count(status, T0, () -> 7)).isEqualTo(7);
+        }
+    }
+
+    @Test
     @DisplayName("상태별로 캐시가 독립이고, null(전체)도 별도 키다")
     void statusesAreIndependent_includingNull() {
         GroupBuyingCountCache cache = new GroupBuyingCountCache(5000);
