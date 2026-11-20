@@ -203,6 +203,29 @@
 * **참고:** 등록한 배송지가 없으면 `data`는 빈 배열(`[]`)이며 `200 OK`이다. 정렬은 등록 순서(`addressNum` 오름차순)로 한다.
 * **실패 응답:** `401 UNAUTHORIZED` (토큰 없음 또는 만료·위조)
 
+### 2.6 [DELETE] 회원 탈퇴 (soft delete, 설계 2026-11-20, 구현은 슬라이스 1–3으로 진행)
+* **Endpoint:** `DELETE /api/v1/users/me`
+* **설명:** 인증 토큰의 사용자가 탈퇴합니다. 주문·결제 기록을 보존해야 하고 `orders.uid` 등이 `users`를 참조하므로 **행을 삭제하지 않고** 개인정보를 익명화한 뒤 `deleted_at`을 기록합니다(soft delete). 경로에 `uid`를 받지 않아 본인만 탈퇴할 수 있습니다.
+* **Request Body:** 없음
+* **처리 규칙(가정값):**
+  1. 진행 중인 주문(`ORDER_CREATED`, `PAYMENT_COMPLETED`)이 하나라도 있으면 거절합니다(`409 HAS_ACTIVE_ORDER`). 자동 취소로 재고를 되돌리는 경로는 경합을 새로 만들기 때문에 이 범위에서는 하지 않습니다.
+  2. 판매자인 경우 `now < endAt`인 공동구매가 하나라도 있으면 거절합니다(`409 HAS_ACTIVE_GROUPBUYING`).
+  3. 익명화: `email`은 `deleted-{uid}@deleted.invalid`, `name`은 `탈퇴한 회원`, `password`는 무작위 값의 해시(로그인 불가), `deleted_at`은 탈퇴 시각. `role`과 `uid`는 그대로 둡니다. 이메일을 바꾸므로 같은 이메일로 다시 가입할 수 있습니다(`uk_users_email`과 충돌하지 않음).
+  4. 배송지(`address`)는 개인정보라 모두 삭제합니다(주문은 배송지를 문자열로 복사해 갖고 있어 영향 없음).
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "withdrawnAt": "2026-11-20T15:30:00"
+  },
+  "error": null
+}
+```
+* **로그인과 토큰:** 탈퇴한 사용자는 로그인할 수 없습니다(`401`). 이미 발급된 JWT는 만료 전까지 서명상 유효하므로, 요청마다 탈퇴 여부를 확인해 차단합니다(슬라이스 3).
+* **판매자 정보:** 판매자 행(`seller`)의 처리(사업자등록번호 재사용 여부)는 미정이며 구현 때 결정합니다.
+* **실패 응답:** `401 UNAUTHORIZED`, `409 HAS_ACTIVE_ORDER`, `409 HAS_ACTIVE_GROUPBUYING`
+
 ---
 
 ## 3. 상품 및 공동구매 도메인 (Product & Group Buying API)
