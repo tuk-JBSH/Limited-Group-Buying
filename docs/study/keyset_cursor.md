@@ -25,6 +25,22 @@
 | API | 기존 offset API는 유지하고 `/feed`를 추가(응답: `content`, `nextCursor`, `hasNext`) |
 | 인덱스 | `(start_at)`, `(end_at)`, SOLD_OUT용 `(is_sold_out, start_at)` — 정렬 열이 인덱스 순서와 같아야 앞에서부터 읽고 멈춘다 |
 
+## 코드 따라 읽기: 컨트롤러 → 서비스 → 저장소
+`GET /api/v1/groupbuyings/feed?status=&size=&cursor=` 한 번이 지나가는 길이다.
+
+1. **컨트롤러(`GroupBuyingController`):** `@RequestParam(required = false) String cursor`로 **문자열 그대로** 받아 서비스에 넘긴다. 컨트롤러는 커서가 무슨 모양인지 모른다(불투명). 파싱까지 하면 커서 형식이 바뀔 때 컨트롤러도 고쳐야 하고, 해석 실패라는 업무 규칙이 웹 계층에 새어 나간다. 값이 없으면 `null`이라 "첫 페이지"를 뜻한다.
+2. **서비스(`getGroupBuyingFeed`):**
+   - `size`가 1–100이 아니면 `INVALID_INPUT`.
+   - `cursor`가 `null`이면 첫 페이지, 아니면 `GroupBuyingCursor.decode(cursor)`로 해석한다. 해석 실패(깨진 Base64, 형식 오류)는 `decode`가 `BusinessException(INVALID_INPUT)`으로 바꿔 던진다. `decode`와 `encode`를 서비스와 같은 패키지의 package-private으로 둬서 패키지 밖에서는 못 쓴다.
+   - **id만 먼저 조회**한다(`findFirstPageIds` 또는 `findIdsAfter`). 요청 크기보다 1개 더(`size + 1`) 읽는다.
+   - 읽은 id가 `size`보다 많으면 `hasNext = true`이고 앞의 `size`개만 응답에 쓴다.
+   - `toListItems(ids, now)`가 그 id들로 엔티티와 연관(상품·판매자)을 **한 번에** 읽고(`join fetch`, `gid IN :gids`), `Map<gid, 엔티티>`로 만들어 **원래 id 순서대로** 응답 DTO를 만든다(`IN`은 순서를 보장하지 않기 때문).
+   - 다음 커서는 "응답에 담은 마지막 항목"의 정렬 키(ENDED는 `endAt`, 그 외는 `startAt`)와 `gid`로 만든다. 마지막 페이지면 `null`.
+3. **저장소(`GroupBuyingRepository`):** 상태별 `...After` 쿼리가 `(키 < :c OR (키 = :c AND gid < :g))`를 갖고, JPQL 안에 `ORDER BY`가 있다. 호출은 정렬 없는 `PageRequest.of(0, size + 1)`로 `LIMIT`만 건다.
+
+**왜 id를 먼저, 엔티티를 나중에 읽나(Case 9–10).** 정렬·페이징을 하는 쿼리가 조인과 큰 행을 끌고 다니면 깊은 페이지에서 느려졌다. 인덱스로 id만 고른 뒤(지연 조인) 그 id 목록으로 연관을 한 번에 읽도록 바꿨다. 이 구조가 N+1도 막는다(쿼리 수가 건수와 무관).
+**왜 건수 쿼리를 따로 두나.** 페이지 객체(`Page`)가 건수를 계산하는 쿼리를 자동으로 붙이기 때문에, 건수 비용을 따로 떼어 캐시하려고 id 조회(`List<Long>`)와 건수 쿼리(`findAllGid...Count`)를 분리했다(Case 14–15). 커서 API는 건수가 필요 없어서 `size + 1`만 읽는다.
+
 ## 4. 측정으로 확인한 것과 못 한 것
 - **확인함:** 스크롤 세션(첫 페이지부터 위에서 아래로) 시뮬레이션에서 요청당 DB가 읽은 행이 offset 약 1,010에서 커서 약 46으로 줄었다(약 22배, 로컬 20만 건). AWS `db.t3.micro`에서도 `Innodb_rows_read` 증가량이 offset 37,108,508 대 cursor 1,628,804(첫 회차)로 같은 방향이었다.
 - **확인하지 못함(정직하게):** 응답 시간·CPU는 로컬과 AWS micro에서 구분되지 않았다(요청률 최대 약 500/s 이하). 그래서 "커서가 응답을 빠르게 한다"고 주장하지 않는다. 읽은 행 수는 작업량이지 응답 시간이 아니다.

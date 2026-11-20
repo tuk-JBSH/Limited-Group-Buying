@@ -90,7 +90,7 @@ GitHub Actions 수동 실행(`Deploy`)으로 JAR를 만들어 S3에 올리고, S
 | [`docs/portfolio_numbers.md`](docs/portfolio_numbers.md) | 인용해도 되는 문구, 쓰면 안 되는 주장, 예상 질문과 근거 |
 | [`docs/api_specification.md`](docs/api_specification.md), [`docs/openapi.yaml`](docs/openapi.yaml) | API 명세 |
 | [`docs/aws_notes.md`](docs/aws_notes.md) | AWS 계정 제약, 자동화 도구, 리소스 삭제 확인 |
-| [`docs/study/`](docs/study) | 학습 노트(람다·스트림, OSIV, k6, 모니터링, 캐시 동시성, [커서 페이지네이션](docs/study/keyset_cursor.md), [수동 배포·AWS 개념](docs/study/cd_aws.md), 상황→도구 사전 등) |
+| [`docs/study/`](docs/study) | 학습 노트(람다·스트림, OSIV, k6, 모니터링, 캐시 동시성, [커서 페이지네이션](docs/study/keyset_cursor.md), [수동 배포·AWS 개념](docs/study/cd_aws.md), [핵심 백엔드 문제 지도](docs/study/backend_problems_map.md), [폴더 구조](docs/study/project_structure.md), [Spring 기초](docs/study/spring_basics.md), [리눅스·AWS 서버 기초](docs/study/linux_aws_basics.md), 상황→도구 사전 등) |
 
 ## 개발 방식
 학습을 겸한 개인 프로젝트입니다. 본 코드는 직접 작성했고, 설계 논의·코드 리뷰·테스트 작성·측정 스크립트·문서 정리에 AI 도구(Claude Code)의 도움을 받았습니다. 테스트와 측정 코드는 AI가 작성한 부분이 많고, 그만큼 변이 확인으로 검증했습니다.

@@ -68,3 +68,6 @@
 | 서버가 준 문자열을 화면에 안전하게 넣기 | `textContent` | 브라우저 표준 API | `innerHTML`은 문자열 안의 태그를 실행해 XSS가 된다 |
 | 클라이언트의 한글이 DB에서 깨질 때 | `mysql --default-character-set=utf8mb4` | MySQL 클라이언트 | 컨테이너의 `LANG`이 비어 있으면 클라이언트 기본이 `latin1`이라 한글이 이중 인코딩된다(Case 18) |
 | 마크다운에서 범위(`30~40`)가 취소선으로 보일 때 | 숫자 범위에 en dash(`–`)를 쓴다 | GFM | 한 줄에 `~`가 두 개 이상이면 그 사이가 취소선이 된다 |
+| URL·경로 같은 문자열 묶음을 이름 붙여 재사용 | `private static final String[] XXX_PATHS` + `requestMatchers(XXX_PATHS)` | Java 문법 / Spring Security | 의도를 이름으로 말하고, 여러 곳에서 쓰는 값을 한 곳에서 고친다. `static final`은 주입 대상이 아니다(`docs/study/spring_basics.md`) |
+| N+1이 없는지 확인 | 건수를 달리해도 SELECT 수가 같음을 단언하는 테스트(Hibernate 통계) | `org.hibernate.stat.Statistics` | 결과는 맞게 나오고 느려지기만 해서 눈으로 못 잡는다(`docs/study/backend_problems_map.md`) |
+| 서버 파일의 권한 읽기·고치기 | `ls -l`, `chmod 600`, `chown` | 리눅스 | 비밀번호가 든 환경 파일을 소유자만 읽게(`docs/study/linux_aws_basics.md`) |
