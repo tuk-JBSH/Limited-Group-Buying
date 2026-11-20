@@ -97,3 +97,43 @@ AWS 배포와 2대 측정을 시작하기 전에 확인한 계정 상태와 제�
 - 전제: `aws login --profile limited-group-buying` 로그인(12시간 유효), jar(`GB_JAR`)와 k6(`GB_K6`, 리눅스 x86_64) 경로.
 - 한 번 실행 비용은 약 $0.3(약 1.5시간). 이번 실행(Case 18)은 삭제 후 계정 전체 조회로 EC2·RDS·스냅샷·볼륨·버킷·보안 그룹·IAM·탄력적 IP가 모두 0임을 확인했다.
 
+
+## 수동 배포(CD) 구성과 검증 (2026-11-19)
+`main`의 코드를 서버에 올리는 흐름을 GitHub Actions 수동 실행(`.github/workflows/deploy.yml`, `workflow_dispatch`)으로 만들고 AWS에서 검증했다.
+
+### 흐름
+1. JAR 빌드(`./gradlew bootJar -x test`, 같은 커밋은 `ci.yml`이 `main`에서 이미 테스트).
+2. IAM 사용자 키로 AWS 로그인(`aws-actions/configure-aws-credentials`), JAR를 `s3://<버킷>/app/app.jar`에 업로드.
+3. SSM `send-command`로 서버에서 새 JAR를 받아 `app.jar.prev`로 백업 후 교체, `systemctl restart gb-app`, `/actuator/health`가 200이 될 때까지 최대 90초 확인.
+4. 헬스체크가 실패하면 직전 JAR로 되돌려 다시 시작하고 워크플로를 실패로 끝낸다. SSM 명령은 비동기라 `get-command-invocation`을 5초마다 읽어 최종 상태를 확인한다(최대 5분).
+
+### 배포 대상 `load-tests/aws/cd_env.py up|status|down`
+- 이름이 `gb-cd-*`인 S3 버킷(JAR 보관), 보안 그룹 2개, IAM 역할(SSM 접속 + 이 버킷 읽기), RDS MySQL 8.4 `db.t3.micro`, EC2 `t3.micro` 1대(systemd 서비스 `gb-app`, 환경 파일 `/etc/gb.env`). 인터넷에 열린 포트는 없고 SSM으로만 접속한다. 부하 측정용 `bench.py`와 이름·상태 파일(`~/.gb-aws-state-cd`)이 분리돼 있다.
+- 이번 실행에서 `up`은 약 6분 만에 끝났고(19:19:56 시작, 19:26:03 헬스체크 통과), 마지막에 `down`이 남은 `gb-cd` 리소스 0을 확인했다.
+
+### 인증 방식: OIDC 대신 IAM 사용자 키
+- 원래 계획은 GitHub OIDC로 키 없이 IAM 역할을 위임받는 것이었다. 그러나 이 계정(무료 플랜)에서는 `iam:GetOpenIDConnectProvider`가 서비스 제어 정책(SCP)의 명시적 거부로 막혀 있었고, 콘솔에서 공급자를 추가하려 하자 "고급 기능을 활성화하세요(유료 플랜 필요)"가 나왔다. 유료 플랜은 과금 보호가 사라져 올리지 않았다.
+- 대신 배포 전용 IAM 사용자의 액세스 키를 GitHub Secrets(`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`)에 두었다. 권한은 최소로 제한했다.
+  - `s3:PutObject`: 이 버킷의 `app/*`만
+  - `ssm:SendCommand`: `Name=gb-cd-app` 태그가 붙은 인스턴스와 `AWS-RunShellScript` 문서만(인스턴스 ID를 박지 않아 서버를 다시 만들어도 정책이 유효)
+  - `ssm:GetCommandInvocation`: 결과 조회(이 API는 리소스를 지정할 수 없어 `*`)
+- 한계: 장기 키라서 유출 위험이 OIDC보다 크다. 운영에서는 OIDC(또는 사내 SSO 기반 역할)를 권장하고, 이 키는 검증이 끝난 뒤 삭제했다.
+
+### 검증 결과
+| 항목 | 결과 |
+|---|---|
+| 첫 배포(Actions 실행) | 성공. 워크플로 총 2분 24초, 서버 스크립트 `deploy ok after 20s`, 최종 상태 `Success` |
+| 서버 확인(읽기 전용) | `app.jar`가 새 시각으로 교체, `app.jar.prev`가 이전 파일로 존재, `gb-app` 재시작(`active`), `/actuator/health`가 `UP` |
+| 롤백 시험 | 4KB 무작위 파일(깨진 JAR)을 S3에 올리고 `deploy.yml`의 서버 스크립트를 SSM으로 실행: `health check failed, rolling back`, SSM 상태 `Failed`(워크플로라면 실패 처리), 서버는 원래 JAR로 복구되어 `active`, 헬스체크 200. 서비스 로그에 `Invalid or corrupt jarfile` 후 정상 기동 확인 |
+
+시험에서 발견한 빈틈 2가지는 이후 `deploy.yml`에서 고쳤다(PR #37). 다만 **고친 뒤의 스크립트는 실행 시험을 하지 않았다**(시험용 리소스를 이미 삭제했고, 문법만 `bash -n`으로 확인).
+- 롤백 직후 헬스체크가 없어 복구 성공 여부를 스크립트가 확인하지 않았다 → 롤백 뒤에도 같은 헬스체크를 돌리고 `rollback ok` / `rollback ALSO failed`를 남기도록 했다.
+- 롤백이 `mv`로 되돌려 `app.jar.prev`가 사라졌다 → `cp`로 바꿔 유지한다.
+
+### 한계
+- 수동 실행(`workflow_dispatch`)이다. `main` 병합 시 자동 배포가 아니다(서버가 꺼져 있을 때 매번 실패하지 않게 하려는 선택).
+- 단일 서버라 교체하는 동안 짧게 서비스가 끊긴다(무중단 배포 아님).
+- DB 마이그레이션(Flyway)은 앱 기동 때 실행되므로, 호환되지 않는 변경은 롤백으로 되돌릴 수 없다.
+
+### 정리 절차(실행함)
+`cd_env.py down`(EC2·RDS·S3·보안 그룹·IAM 역할) → IAM 사용자의 인라인 정책, 액세스 키, 사용자 삭제 → GitHub Secrets 2개와 Variable 삭제. 삭제 뒤 EC2·RDS·버킷 조회가 모두 비어 있음을 확인했다.
