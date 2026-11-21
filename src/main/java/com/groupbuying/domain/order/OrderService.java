@@ -43,6 +43,10 @@ public class OrderService {
     public OrderResult createOrder(Long uid, OrderCreateRequest orderCreateRequest) {
         LocalDateTime now = LocalDateTime.now();
         User user = userRepository.findByUidOnPessimisticLock(uid).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        // 탈퇴한 계정은 주문할 수 없다(인증 실패 401). 사용자 행 잠금을 잡은 뒤에 확인해야 탈퇴와 주문이 동시에 와도 한쪽만 성공한다.
+        if (user.isWithdrawn()) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
         Long gid = orderCreateRequest.getGid();
         GroupBuying groupBuying = groupBuyingRepository.findById(gid)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
