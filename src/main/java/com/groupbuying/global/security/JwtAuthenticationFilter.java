@@ -1,6 +1,7 @@
 package com.groupbuying.global.security;
 
 import com.groupbuying.domain.user.Role;
+import com.groupbuying.domain.user.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,6 +33,7 @@ import java.util.Collections;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
+    private final UserRepository userRepository;
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String AUTHENTICATION_SCHEME = "Bearer ";
 
@@ -42,11 +44,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         boolean isValidate = jwtTokenProvider.validateToken(header); // if header == null -> false
         if(isValidate) {
             Long uid = jwtTokenProvider.getUid(header);
-            Role role = jwtTokenProvider.getRole(header);
-            UsernamePasswordAuthenticationToken authentication
-                    = new UsernamePasswordAuthenticationToken
-                    (uid, null, Collections.singleton(new SimpleGrantedAuthority("ROLE_" + role)));
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+            if(userRepository.existsByUidAndDeletedAtIsNull(uid)){
+                Role role = jwtTokenProvider.getRole(header);
+                UsernamePasswordAuthenticationToken authentication
+                        = new UsernamePasswordAuthenticationToken
+                        (uid, null, Collections.singleton(new SimpleGrantedAuthority("ROLE_" + role)));
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            }
         }
 
         filterChain.doFilter(request, response);

@@ -187,6 +187,6 @@ class OrderDetailControllerTest {
         detail(token, String.valueOf(order.getOid())).andExpect(status().isOk());
 
         assertThat(statistics.getPrepareStatementCount())
-                .as("join fetch로 groupBuying/product를 함께 읽고 user는 id만 확인해 추가 쿼리가 없어야 한다").isEqualTo(1);
+                .as("join fetch로 groupBuying/product를 함께 읽고 user는 id만 확인해 추가 쿼리가 없어야 한다 (+1은 인증 필터의 탈퇴 여부 확인, 건수와 무관한 상수)").isEqualTo(2);
     }
 }
