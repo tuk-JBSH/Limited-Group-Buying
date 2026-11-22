@@ -229,6 +229,24 @@
 * **판매자 정보:** 판매자 행(`seller`)의 처리(사업자등록번호 재사용 여부)는 미정이며 구현 때 결정합니다.
 * **실패 응답:** `401 UNAUTHORIZED`, `409 HAS_ACTIVE_ORDER`, `409 HAS_ACTIVE_GROUPBUYING`
 
+### 2.7 [DELETE] 배송지 삭제 (설계 2026-11-22)
+* **Endpoint:** `DELETE /api/v1/users/addresses/{addressNum}`
+* **설명:** 인증 토큰의 사용자가 등록한 배송지 하나를 삭제합니다. 주문은 배송지를 `deliveryAddress` 문자열로 복사해 갖고 있으므로 배송지를 지워도 기존 주문에는 영향이 없습니다.
+* **Request Body:** 없음
+* **Response (200 OK):** 삭제된 배송지를 돌려줍니다.
+```json
+{
+  "success": true,
+  "data": {
+    "addressNum": 101,
+    "address": "서울특별시 강남구 테헤란로 123 4층"
+  },
+  "error": null
+}
+```
+* **본인 것만 다룹니다(§1.1):** 존재하지 않는 `addressNum`과 **다른 사용자의 배송지는 구분하지 않고 둘 다 `404 RESOURCE_NOT_FOUND`**로 응답합니다(다른 사용자의 배송지가 존재하는지 알려 주지 않기 위함). 삭제는 한 번만 성공하고 같은 요청을 다시 보내면 `404`입니다.
+* **실패 응답:** `400 INVALID_INPUT` (`addressNum`이 숫자가 아님), `401 UNAUTHORIZED`, `404 RESOURCE_NOT_FOUND`
+
 ---
 
 ## 3. 상품 및 공동구매 도메인 (Product & Group Buying API)
