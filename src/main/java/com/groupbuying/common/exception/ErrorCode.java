@@ -34,7 +34,9 @@ public enum ErrorCode {
     ALREADY_SELLER(HttpStatus.CONFLICT, "이미 판매자로 등록된 사용자입니다."),
     DUPLICATE_BUSINESS_NUM(HttpStatus.CONFLICT, "이미 등록된 사업자등록번호입니다."),
     DUPLICATE_ROUND(HttpStatus.CONFLICT, "이미 개설된 회차입니다."),
-    PAYMENT_IN_PROGRESS(HttpStatus.CONFLICT, "이미 결제가 진행 중입니다.");
+    PAYMENT_IN_PROGRESS(HttpStatus.CONFLICT, "이미 결제가 진행 중입니다."),
+    HAS_ACTIVE_ORDER(HttpStatus.CONFLICT, "진행 중인 주문이 있어 탈퇴할 수 없습니다."),
+    HAS_ACTIVE_GROUPBUYING(HttpStatus.CONFLICT, "진행 중인 공동구매가 있어 탈퇴할 수 없습니다.");
 
     /*
      * [문제]   상태코드를 숫자(409)로 쓰면 무슨 뜻인지 알기 어렵다.

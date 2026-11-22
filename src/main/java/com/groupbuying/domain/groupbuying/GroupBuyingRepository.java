@@ -14,6 +14,8 @@ import java.util.List;
 public interface GroupBuyingRepository extends JpaRepository<GroupBuying, Long> {
     boolean existsBySellerSidAndProductPidAndRound(Long sid, Long pid, int round);
 
+    boolean existsBySellerUserUidAndEndAtAfter(Long uid, LocalDateTime now);
+
     @Query("SELECT gb.gid FROM GroupBuying gb")
     List<Long> findAllGid(Pageable pageable);
 
