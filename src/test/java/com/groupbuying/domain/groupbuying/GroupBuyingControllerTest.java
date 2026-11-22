@@ -490,7 +490,7 @@ class GroupBuyingControllerTest {
         list(token, "status=ONGOING").andExpect(jsonPath("$.data.content.length()").value(20));
 
         assertThat(statistics.getPrepareStatementCount())
-                .as("id 목록 + 건수 + 엔티티(join fetch) 외에 건별 조회나 지연 로딩 쿼리가 없어야 한다").isEqualTo(3);
+                .as("id 목록 + 건수 + 엔티티(join fetch) 외에 건별 조회나 지연 로딩 쿼리가 없어야 한다 (+1은 인증 필터의 탈퇴 여부 확인, 건수와 무관한 상수)").isEqualTo(4);
     }
 
     @Test

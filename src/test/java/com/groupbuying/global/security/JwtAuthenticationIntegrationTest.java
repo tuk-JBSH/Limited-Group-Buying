@@ -1,6 +1,8 @@
 package com.groupbuying.global.security;
 
 import com.groupbuying.domain.user.Role;
+import com.groupbuying.domain.user.User;
+import com.groupbuying.domain.user.UserRepository;
 import com.groupbuying.common.exception.ErrorCode;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -14,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // JWT 필터 + 인증 진입점 + SecurityConfig 연결을 실제 필터 체인으로 검증하는 통합 테스트
 @SpringBootTest
 @AutoConfigureMockMvc
+@Transactional   // 필터가 사용자 존재·탈퇴 여부를 DB에서 확인하므로, 토큰의 uid는 실제 사용자여야 한다(테스트마다 롤백)
 @Import(JwtAuthenticationIntegrationTest.ProtectedTestController.class)   // 중첩 클래스는 컴포넌트 스캔에서 제외되므로 직접 등록
 class JwtAuthenticationIntegrationTest {
 
@@ -40,6 +44,12 @@ class JwtAuthenticationIntegrationTest {
     private JwtTokenProvider jwtTokenProvider;
     @Autowired
     private JwtProperties jwtProperties;
+    @Autowired
+    private UserRepository userRepository;
+
+    private User savedUser(String email, Role role) {
+        return userRepository.save(User.builder().email(email).password("hashed").name("테스트").role(role).build());
+    }
 
     // 테스트에서만 존재하는 보호된 엔드포인트: 인증된 uid를 그대로 돌려준다
     @RestController
@@ -76,11 +86,12 @@ class JwtAuthenticationIntegrationTest {
     @Test
     @DisplayName("유효한 토큰이면 인증되고, 컨트롤러가 토큰의 uid를 받는다")
     void protectedPath_withValidToken_passesWithUid() throws Exception {
-        String token = jwtTokenProvider.createToken(42L, Role.USER);
+        User user = savedUser("valid@abc.com", Role.USER);
+        String token = jwtTokenProvider.createToken(user.getUid(), Role.USER);
 
         mockMvc.perform(get(PROTECTED_URL).header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string("42"));
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(String.valueOf(user.getUid())));
     }
 
     @Test
@@ -149,7 +160,8 @@ class JwtAuthenticationIntegrationTest {
     @Test
     @DisplayName("인증된 요청이 매핑되지 않은 경로로 가면 500이 아니라 404 RESOURCE_NOT_FOUND")
     void authenticatedRequest_toUnmappedPath_returns404() throws Exception {
-        String token = jwtTokenProvider.createToken(42L, Role.USER);
+        User user = savedUser("unmapped@abc.com", Role.USER);
+        String token = jwtTokenProvider.createToken(user.getUid(), Role.USER);
 
         mockMvc.perform(get("/api/v1/no-such-path").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isNotFound())
@@ -169,14 +181,16 @@ class JwtAuthenticationIntegrationTest {
     @Test
     @DisplayName("토큰의 role 클레임이 시큐리티 권한(ROLE_*)으로 설정된다")
     void filter_setsAuthoritiesFromRoleClaim() throws Exception {
+        User normal = savedUser("normal@abc.com", Role.USER);
+        User seller = savedUser("seller@abc.com", Role.SELLER);
         mockMvc.perform(get("/api/v1/test/authorities")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createToken(1L, Role.USER))))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createToken(normal.getUid(), Role.USER))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0]").value("ROLE_USER"));
 
         mockMvc.perform(get("/api/v1/test/authorities")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createToken(2L, Role.SELLER))))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(jwtTokenProvider.createToken(seller.getUid(), Role.SELLER))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0]").value("ROLE_SELLER"));
     }

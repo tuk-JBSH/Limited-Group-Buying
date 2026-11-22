@@ -226,6 +226,6 @@ class PaymentDetailControllerTest {
         detail(token, String.valueOf(payment.getPaymentId())).andExpect(status().isOk());
 
         assertThat(statistics.getPrepareStatementCount())
-                .as("join fetch로 order/user를 함께 읽어 추가 쿼리가 없어야 한다").isEqualTo(1);
+                .as("join fetch로 order/user를 함께 읽어 추가 쿼리가 없어야 한다 (+1은 인증 필터의 탈퇴 여부 확인, 건수와 무관한 상수)").isEqualTo(2);
     }
 }

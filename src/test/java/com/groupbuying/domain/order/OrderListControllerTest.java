@@ -267,6 +267,6 @@ class OrderListControllerTest {
         // 결과가 size(20)보다 적은 첫 페이지는 카운트 쿼리를 생략하므로 목록 쿼리 1개만 나가야 한다.
         // (default_batch_fetch_size 때문에 지연 로딩이 건별이 아니라 배치로 나가도 쿼리 수가 늘어 잡힌다)
         assertThat(statistics.getPrepareStatementCount())
-                .as("join fetch로 groupBuying/product까지 한 번에 읽어 추가 쿼리가 없어야 한다").isEqualTo(1);
+                .as("join fetch로 groupBuying/product까지 한 번에 읽어 추가 쿼리가 없어야 한다 (+1은 인증 필터의 탈퇴 여부 확인, 건수와 무관한 상수)").isEqualTo(2);
     }
 }

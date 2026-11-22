@@ -2,6 +2,8 @@ package com.groupbuying.global.config;
 
 import com.groupbuying.common.exception.ErrorCode;
 import com.groupbuying.domain.user.Role;
+import com.groupbuying.domain.user.User;
+import com.groupbuying.domain.user.UserRepository;
 import com.groupbuying.global.security.JwtTokenProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 대상 컨트롤러가 아직 없어도 인가 단계는 컨트롤러보다 앞이라 401/403 판단은 확인할 수 있다.
 @SpringBootTest
 @AutoConfigureMockMvc
+@Transactional   // 필터가 사용자 존재·탈퇴 여부를 DB에서 확인하므로 토큰의 uid는 실제 사용자여야 한다(테스트마다 롤백)
 class SecurityAuthorizationTest {
 
     private static final String PRODUCTS = "/api/v1/products";
@@ -32,9 +38,13 @@ class SecurityAuthorizationTest {
     private MockMvc mockMvc;
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
+    @Autowired
+    private UserRepository userRepository;
 
     private String bearer(Role role) {
-        return "Bearer " + jwtTokenProvider.createToken(1L, role);
+        User user = userRepository.save(User.builder().email(UUID.randomUUID() + "@abc.com")
+                .password("hashed").name("테스트").role(role).build());
+        return "Bearer " + jwtTokenProvider.createToken(user.getUid(), role);
     }
 
     private int statusOf(String url, String authorization) throws Exception {
