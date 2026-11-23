@@ -71,3 +71,10 @@
 | URL·경로 같은 문자열 묶음을 이름 붙여 재사용 | `private static final String[] XXX_PATHS` + `requestMatchers(XXX_PATHS)` | Java 문법 / Spring Security | 의도를 이름으로 말하고, 여러 곳에서 쓰는 값을 한 곳에서 고친다. `static final`은 주입 대상이 아니다(`docs/study/spring_basics.md`) |
 | N+1이 없는지 확인 | 건수를 달리해도 SELECT 수가 같음을 단언하는 테스트(Hibernate 통계) | `org.hibernate.stat.Statistics` | 결과는 맞게 나오고 느려지기만 해서 눈으로 못 잡는다(`docs/study/backend_problems_map.md`) |
 | 서버 파일의 권한 읽기·고치기 | `ls -l`, `chmod 600`, `chown` | 리눅스 | 비밀번호가 든 환경 파일을 소유자만 읽게(`docs/study/linux_aws_basics.md`) |
+| 내 데이터만 다루고 남의 데이터는 존재 여부도 숨기기 | 조회 조건에 소유자를 함께 넣는 한 번의 쿼리(`findByAddressNumAndUserUid`)로 찾고 없으면 404 | Spring Data 이름 규칙 쿼리 | 403과 404를 나누면 남의 리소스가 있음을 알려 준다(`docs/study/soft_delete_withdraw.md` §7) |
+| 행을 지우지 않고 "삭제된 것처럼" 다루기 | 수동 `deletedAt`(soft delete) + 개인정보 익명화 | `users.deleted_at`(Flyway V8) / `User.withdraw` | 주문·결제가 외래키로 참조하고 기록을 보존해야 해서(§1–2) |
+| 한 행만 읽고 바로 지울 때 / 여러 행을 한 번에 지울 때 | `repository.delete(entity)` / `@Modifying @Query("DELETE ...")` | Spring Data JPA | 벌크는 호출 즉시 SQL이 실행되어 `flush()`가 필요 없고, 영속성 컨텍스트의 엔티티와 어긋날 수 있다 |
+| 같은 대상에 대한 서로 다른 요청을 직렬화하기 | 같은 행에 대한 비관적 잠금을 공유하고, 확인은 **잠금을 잡은 뒤에** | `@Lock(PESSIMISTIC_WRITE)` | 잠금 전에 확인하면 틈이 생긴다(탈퇴·주문 경합, §4) |
+| 엔티티의 예외를 올바른 HTTP 상태로 내보내기 | 서비스가 확인해서 `BusinessException(ErrorCode)`로 번역 | `GlobalExceptionHandler` | 엔티티의 `IllegalStateException`은 `Exception.class` 핸들러에서 500이 된다(§5) |
+| 토큰은 유효하지만 사용자가 더 이상 유효하지 않을 때 | 필터에서 `existsByUidAndDeletedAtIsNull`로 확인하고 인증을 세팅하지 않음 | `JwtAuthenticationFilter` | 모든 API를 한 곳에서 막는다. 비용은 요청당 기본 키 조회 1건(§6) |
+| 롬복 생성자의 접근 수준 정하기 | `@NoArgsConstructor(access = PROTECTED)`(엔티티·요청 DTO), `@RequiredArgsConstructor`(빈) | `lombok` | `docs/study/spring_basics.md` §3 |
