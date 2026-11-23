@@ -7,10 +7,12 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface AddressRepository extends JpaRepository<Address, Long>{
     List<Address> findAllByUserUidOrderByAddressNumAsc(Long uid);
+    Optional<Address> findByAddressNumAndUserUid(Long addressNum, Long uid);
 
     @Modifying
     @Query("DELETE FROM Address a WHERE a.user.uid = :uid")
