@@ -43,6 +43,17 @@ public class AddressService {
                 .stream().map(AddressResponse::from).toList();
     }
 
+    @Transactional
+    public AddressResponse deleteAddress(Long uid, Long addressNum){
+        Address addr = addressRepository.findByAddressNumAndUserUid(addressNum, uid)
+                .orElseThrow(()-> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+
+        AddressResponse res = AddressResponse.from(addr);
+        addressRepository.delete(addr);
+
+        return res;
+    }
+
 
 
 }

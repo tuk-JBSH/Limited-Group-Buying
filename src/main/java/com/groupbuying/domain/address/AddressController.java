@@ -8,10 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -50,5 +47,13 @@ public class AddressController {
     ) {
         List<AddressResponse> addressResponseList = addressService.getAddresses(uid);
         return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.ok(addressResponseList));
+    }
+
+    @DeleteMapping("/api/v1/users/addresses/{addressNum}")
+    public ResponseEntity<ApiResponse<AddressResponse>> deleteAddress(
+            @AuthenticationPrincipal Long uid,
+            @PathVariable Long addressNum){
+        return ResponseEntity.status(HttpStatus.OK)
+                .body(ApiResponse.ok(addressService.deleteAddress(uid, addressNum)));
     }
 }
