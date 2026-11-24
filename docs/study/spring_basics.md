@@ -29,3 +29,15 @@ private static final String[] FEED_FRONT_PATHS = {"/feed-demo.html", "/feed-demo
   - `GroupBuyingCountCache`의 `CacheKey`(`private enum`): `null`을 키로 쓸 수 없어서 의미를 가진 전용 키를 둠. 선택지 비교, `valueOf(status.name())`의 약한 고리와 보완 테스트는 `docs/study/count_cache.md` §8.
   - 에러 코드는 `ErrorCode` `enum`에 모아 상태 코드·메시지를 한 곳에서 관리.
 - **언제 상수로 올리고 언제 두는가:** 같은 값이 두 번 이상 쓰이거나, 값에 이름을 붙이면 읽기 쉬워질 때 올린다. 한 번만 쓰이고 뜻이 자명하면(`"/"`처럼) 그대로 둬도 된다.
+
+## 3. 롬복 생성자 애노테이션과 `access` 인자: 왜 둘이 다르고, 인자는 왜 있나
+- **`@NoArgsConstructor`**: 인자 없는 기본 생성자. **`@RequiredArgsConstructor`**: `final` 필드를 받는 생성자. **`@AllArgsConstructor`**: 모든 필드를 받는 생성자.
+- 세 애노테이션 모두 `access` 인자(`PUBLIC`, `PROTECTED`, `PACKAGE`, `PRIVATE`, `NONE`)를 받고 **기본값은 `PUBLIC`**이다. 인자가 있는 이유는 **생성자를 누가 호출할 수 있게 할지가 설계 결정**이기 때문이다.
+| 쓰는 곳 | 접근 수준 | 이유 |
+|---|---|---|
+| 엔티티(`User`, `Order`, `GroupBuying`…)의 `@NoArgsConstructor` | `PROTECTED` | JPA는 `protected`까지 허용하면서 리플렉션으로 객체를 만든다. 코드에서 `new User()`로 필수 값이 빈 객체를 만드는 것은 막는다 |
+| 요청 DTO(`OrderCreateRequest`, `ProductCreateRequest`, `PaymentRequest`)의 `@NoArgsConstructor` | `PROTECTED` | Jackson(JSON 역직렬화)이 쓰고, 코드에서 임의로 만들지 않게 한다 |
+| 컨트롤러·서비스 같은 빈의 `@RequiredArgsConstructor` | 기본(`PUBLIC`) | Spring이 한 번 만들어 주입한다. 사람이 `new`로 만들 일이 없어서 제한해도 얻는 것이 없고, 다른 빈과 모양이 달라질 뿐이다 |
+| 빌더(`@Builder`)를 쓰는 엔티티의 private 생성자 | `private` | 객체 생성을 빌더로만 하게 한다(이 프로젝트는 `@Builder`를 private 생성자에 붙임) |
+- 규칙 한 줄: **기본 생성자는 엔티티·요청 DTO에서 `PROTECTED`, 주입용 생성자는 빈에서 기본.**
+- `UserController`에 `@RequiredArgsConstructor(access = PROTECTED)`를 붙였다가 다른 컨트롤러와 같게 통일한 것이 이 구분에서 나온 사례다.
