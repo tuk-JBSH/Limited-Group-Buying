@@ -24,7 +24,7 @@ done
 docker exec "$CONTAINER" mysql -uroot -ploadroot -e \
   "DROP DATABASE IF EXISTS groupbuying; CREATE DATABASE groupbuying; GRANT ALL ON groupbuying.* TO 'appuser'@'%';" 2>/dev/null
 if curl -s -o /dev/null http://localhost:8080/api/v1/none; then echo "[$LABEL] 8080 포트를 이미 다른 프로세스가 쓰고 있다. 중단"; exit 1; fi
-( cd "$WORK" && exec env MYSQL_PORT=3308 DB_USERNAME=appuser DB_PASSWORD=loadpass \
+( cd "$WORK" && exec env MYSQL_PORT=3308 DB_USERNAME=appuser DB_PASSWORD=loadpass JWT_SECRET="${JWT_SECRET:-dev_secret_key_minimum_32_bytes_long_for_hs256_algorithm}" \
     ORDER_EXPIRATION_ENABLED=true ORDER_EXPIRATION_INTERVAL_MS=${BATCH_INTERVAL_MS:-10000} PAYMENT_FAKE_LATENCY_MS=${PAYMENT_FAKE_LATENCY_MS:-300} \
     java -jar "$JAR" > "$WORK/app.log" 2>&1 ) &
 APP=$!

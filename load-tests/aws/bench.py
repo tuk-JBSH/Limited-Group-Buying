@@ -18,6 +18,7 @@ PROFILE, REGION, AZ = "limited-group-buying", "ap-southeast-2", "ap-southeast-2a
 STATE_DIR = os.path.expanduser("~/.gb-aws-state")
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
 PW_FILE = os.path.join(STATE_DIR, "db_password")
+JWT_FILE = os.path.join(STATE_DIR, "jwt_secret")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RESULTS = os.path.join(ROOT, "load-tests", "results")
 RATES = os.environ.get("RATES", "5,10,20,30")
@@ -84,6 +85,16 @@ def ssm_run(instance, commands, timeout=600, quiet=False):
             return r["Status"], out
         time.sleep(4)
     raise RuntimeError("SSM 명령 시간 초과")
+
+
+def jwt_secret():
+    """측정용 서버의 JWT 비밀키. 앱·k6·지표 수집기가 같은 값을 쓴다. 화면·로그에 찍지 않는다."""
+    os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+    if not os.path.exists(JWT_FILE):
+        fd = os.open(JWT_FILE, os.O_WRONLY | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_hex(32))
+    return open(JWT_FILE).read().strip()
 
 
 # ---------- 만들기 ----------
@@ -257,6 +268,7 @@ MYSQL_HOST={host}
 MYSQL_PORT=3306
 DB_USERNAME=admin
 DB_PASSWORD={pw}
+JWT_SECRET={jwt}
 ORDER_EXPIRATION_ENABLED=false
 EOF
 chmod 600 /etc/gb.env
@@ -286,12 +298,13 @@ def run():
     if not st.get("db_host"):
         raise SystemExit("먼저 up을 실행하세요")
     pw = password()
+    jwt = jwt_secret()
     app, load, host = st["app"], st["load"], st["db_host"]
     os.makedirs(RESULTS, exist_ok=True)
     mysql = f"MYSQL_PWD='{pw}' mysql -h {host} -P 3306 -u admin groupbuying"
 
     log("앱 서비스 설정과 첫 기동(Flyway가 스키마를 만듦)")
-    ssm_run(app, APP_SETUP.format(host=host, pw=pw).splitlines(), timeout=120)
+    ssm_run(app, APP_SETUP.format(host=host, pw=pw, jwt=jwt).splitlines(), timeout=120)
     ssm_run(app, ["systemctl restart gb-app", WAIT_UP], timeout=300)
 
     log("시드 20만 건 (db.t3.micro에서 몇 분 걸릴 수 있음)")
@@ -307,14 +320,14 @@ def run():
         log(f"== {label} ({mode}) 측정")
         ssm_run(app, ["systemctl restart gb-app", WAIT_UP], timeout=300)
         base = f"http://{st['app_ip']}:8080"
-        k6 = "cd /opt/load && BASE_URL=%s MODE=%s RATES=%s SECONDS=%s RESULT_FILE=/tmp/%s.json ./k6 run --quiet scroll_sessions.js 2>&1"
+        k6 = f"cd /opt/load && JWT_SECRET={jwt} " + "BASE_URL=%s MODE=%s RATES=%s SECONDS=%s RESULT_FILE=/tmp/%s.json ./k6 run --quiet scroll_sessions.js 2>&1"
         ssm_run(load, [k6 % (base, mode, "2", "15", "warm") + " > /dev/null"], timeout=300)           # 예열
         total = len(RATES.split(",")) * (SECS + 15) + 30
         uri = "/api/v1/groupbuyings/feed" if mode == "cursor" else "/api/v1/groupbuyings"
         rows = "mysql -N -e \"SHOW GLOBAL STATUS LIKE 'Innodb_rows_read'\" | awk '{print $2}'"
         rows_cmd = f"MYSQL_PWD='{pw}' mysql -h {host} -P 3306 -u admin -N -e \"SHOW GLOBAL STATUS LIKE 'Innodb_rows_read'\" | awk '{{print $2}}'"
         _, r0 = ssm_run(app, [rows_cmd], timeout=120)
-        ssm_run(app, [f"URI={uri} setsid nohup python3 /opt/gb/sample_metrics.py http://localhost:8080 {total} 2 > /tmp/m_{label}.csv 2>&1 < /dev/null &"], timeout=60)
+        ssm_run(app, [f"JWT_SECRET={jwt} URI={uri} setsid nohup python3 /opt/gb/sample_metrics.py http://localhost:8080 {total} 2 > /tmp/m_{label}.csv 2>&1 < /dev/null &"], timeout=60)
         start = time.time()
         status, out = ssm_run(load, [(k6 % (base, mode, RATES, SECS, label)) + " | sed -n '/RESULT/,$p'"], timeout=total + 600)
         end = time.time()
@@ -427,8 +440,9 @@ def down():
         aws("iam", "delete-role", "--role-name", "gb-bench-role", check=False)
         log("  IAM 삭제")
     leftovers = status(quiet=True)
-    if os.path.exists(PW_FILE):
-        os.unlink(PW_FILE)
+    for secret_file in (PW_FILE, JWT_FILE):
+        if os.path.exists(secret_file):
+            os.unlink(secret_file)
     if os.path.exists(STATE_FILE):
         os.unlink(STATE_FILE)
     log("삭제 확인: " + ("남은 gb-bench 리소스 없음" if not leftovers else f"남은 것 있음! {leftovers}"))

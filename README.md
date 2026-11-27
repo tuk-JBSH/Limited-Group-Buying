@@ -2,15 +2,15 @@
 
 한정판 음반·아티스트 굿즈를 **정해진 수량만큼만** 공동구매로 파는 서비스의 백엔드입니다. 동시에 몰리는 주문에서도 재고가 틀어지지 않게 하고, 데이터가 커져도 목록이 느려지지 않게 하는 데 집중했습니다. 모든 개선은 **문제를 직접 재현하고 측정한 뒤** 적용했고, 개선이 통하지 않은 것도 그대로 기록했습니다.
 
-> 이 문서의 수치는 모두 [`docs/metrics.md`](docs/metrics.md)(측정 원장)에 조건과 함께 있는 값만 옮겼습니다. 인용 규칙은 [`docs/portfolio_numbers.md`](docs/portfolio_numbers.md).
+> 이 문서의 수치는 모두 [`docs/metrics.md`](docs/metrics.md)(측정 원장)에 조건과 함께 있는 값만 옮겼습니다.
 
 ## 기술 스택
 | 영역 | 사용 |
 |---|---|
 | 언어·프레임워크 | Java 21, Spring Boot 4.0.9 (Spring Framework 7), Spring Security + JWT |
-| 데이터 | MySQL 8.x (로컬 8.0, AWS 8.4), Spring Data JPA(Hibernate 7), Flyway 마이그레이션 V1~V7 |
+| 데이터 | MySQL 8.x (로컬 8.0, AWS 8.4), Spring Data JPA(Hibernate 7), Flyway 마이그레이션 V1–V8 |
 | 운영 지표 | Spring Boot Actuator(Micrometer): `health` 공개, `metrics`는 로그인 필요 |
-| 테스트 | JUnit 5, Testcontainers(MySQL), MockMvc. 테스트 431개(측정 전용 2개는 건너뜀), 변이 확인으로 테스트 품질 점검 |
+| 테스트 | JUnit 5, Testcontainers(MySQL), MockMvc. 테스트 474개(측정 전용 2개는 건너뜀), 변이 확인으로 테스트 품질 점검 |
 | 부하·측정 | k6, `Innodb_rows_read`, CloudWatch, 자체 지표 수집 스크립트 |
 | 프런트(시연용) | 정적 HTML + Tailwind CSS v4 + Preline 테마 토큰(빌드 결과 커밋, 외부 CDN 없음) |
 | CI·인프라 | GitHub Actions(Gradle 빌드·테스트), Docker Compose(로컬 DB), AWS(측정용으로 만들고 지움, 자동화 스크립트) |
@@ -18,8 +18,8 @@
 ## 주요 기능과 API
 | 영역 | 엔드포인트 |
 |---|---|
-| 인증 | `POST /api/v1/auth/signup`, `POST /api/v1/auth/login` |
-| 배송지 | `POST·GET /api/v1/users/addresses` |
+| 인증·탈퇴 | `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `DELETE /api/v1/users/me`(soft delete) |
+| 배송지 | `POST·GET /api/v1/users/addresses`, `DELETE /api/v1/users/addresses/{addressNum}` |
 | 판매자·상품 | `POST /api/v1/users/sellers`, `POST /api/v1/products` |
 | 공동구매 | `POST /api/v1/groupbuyings`, `GET /api/v1/groupbuyings`(offset), **`GET /api/v1/groupbuyings/feed`(커서, 무한 스크롤)**, `GET /api/v1/groupbuyings/{gid}` |
 | 주문 | `POST /api/v1/orders`, `GET /api/v1/orders`, `GET /api/v1/orders/{oid}`, `POST /api/v1/orders/{oid}/cancel` |
@@ -30,6 +30,7 @@
 ## 설계 요약
 - **재고 정합성:** 주문 생성은 사용자·공동구매에 `PESSIMISTIC_WRITE` 잠금을 순서대로 걸고, 재고 증감은 원자적 조건부 `UPDATE`(영향 행 수 0이면 품절·거절)로 처리합니다. 취소·결제·만료 경로도 같은 잠금 순서(주문 → 공동구매)를 지킵니다.
 - **결제:** 외부 PG 호출을 DB 트랜잭션 밖으로 분리(`begin` → PG 호출 → `complete`/`fail`)하고 `open-in-view`를 껐습니다. PG가 실패하면 재고를 보상 복구합니다.
+- **회원 탈퇴:** 주문·결제 기록을 남기려고 행을 지우지 않고 익명화합니다. 진행 중 주문이 있으면 거절하고, 주문 생성과 같은 사용자 행 잠금으로 경합을 막습니다(동시 20회에서 수정 전 위반 11회 → 수정 후 0회). 탈퇴한 사용자의 토큰은 인증 필터가 요청마다 확인해 차단합니다([`docs/study/soft_delete_withdraw.md`](docs/study/soft_delete_withdraw.md)).
 - **만료 배치:** 결제되지 않은 주문을 100건씩 묶어 취소하고 재고를 복구합니다(실패한 묶음만 건별로 재시도).
 - **목록 조회:** 두 단계 조회(id만 페이지 → `IN` + `join fetch`), 상태별 인덱스(생성열 포함), 건수(`totalElements`) 5초 로컬 캐시, 커서 방식 추가.
 
@@ -54,12 +55,12 @@
 
 ## 로컬 실행
 ```bash
-cp .env.example .env            # DB_PASSWORD, MYSQL_ROOT_PASSWORD를 직접 정한다 (.env는 git에 올라가지 않는다)
+cp .env.example .env            # DB_PASSWORD, MYSQL_ROOT_PASSWORD, JWT_SECRET(32바이트 이상, 필수)을 정한다 (.env는 git에 올라가지 않는다)
 docker compose up -d mysql      # MySQL 8.0 (포트 3307)
 ./gradlew bootRun               # Flyway가 스키마를 만든다
 ```
 - Swagger UI: `http://localhost:8080/swagger-ui.html`, 헬스체크: `http://localhost:8080/actuator/health`
-- **개발 DB를 Flyway 도입 이전에 만들었다면** `Found non-empty schema(s) ... but no schema history table` 오류가 납니다. 이때는 `baselineOnMigrate`로 우회하지 말고(스키마가 V1과 달라 어긋납니다) 개발 DB의 테이블을 비워 Flyway가 V1~V7을 처음부터 만들게 합니다.
+- **개발 DB를 Flyway 도입 이전에 만들었다면** `Found non-empty schema(s) ... but no schema history table` 오류가 납니다. 이때는 `baselineOnMigrate`로 우회하지 말고(스키마가 V1과 달라 어긋납니다) 개발 DB의 테이블을 비워 Flyway가 V1–V8을 처음부터 만들게 합니다.
 - 테스트: `./gradlew test` (Docker 필요: Testcontainers가 MySQL 컨테이너를 띄운다)
 - 부하 측정 스크립트와 사용법: [`load-tests/`](load-tests), AWS 환경 자동 생성·측정·삭제: [`load-tests/aws/bench.py`](load-tests/aws/bench.py)
 
@@ -87,10 +88,9 @@ GitHub Actions 수동 실행(`Deploy`)으로 JAR를 만들어 S3에 올리고, S
 |---|---|
 | [`docs/metrics.md`](docs/metrics.md) | 측정 원장(날짜·조건·근거). 수치는 여기 있는 것만 인용 |
 | [`docs/troubleshooting/level_1.md`](docs/troubleshooting/level_1.md) | 문제 18건: 재현 → 원인 → 해결 → 전후 측정(Case 1~18) |
-| [`docs/portfolio_numbers.md`](docs/portfolio_numbers.md) | 인용해도 되는 문구, 쓰면 안 되는 주장, 예상 질문과 근거 |
 | [`docs/api_specification.md`](docs/api_specification.md), [`docs/openapi.yaml`](docs/openapi.yaml) | API 명세 |
 | [`docs/aws_notes.md`](docs/aws_notes.md) | AWS 계정 제약, 자동화 도구, 리소스 삭제 확인 |
 | [`docs/study/`](docs/study) | 학습 노트(람다·스트림, OSIV, k6, 모니터링, 캐시 동시성, [커서 페이지네이션](docs/study/keyset_cursor.md), [수동 배포·AWS 개념](docs/study/cd_aws.md), [핵심 백엔드 문제 지도](docs/study/backend_problems_map.md), [폴더 구조](docs/study/project_structure.md), [Spring 기초](docs/study/spring_basics.md), [리눅스·AWS 서버 기초](docs/study/linux_aws_basics.md), [회원 탈퇴(soft delete)](docs/study/soft_delete_withdraw.md), 상황→도구 사전 등) |
 
 ## 개발 방식
-학습을 겸한 개인 프로젝트입니다. 본 코드는 직접 작성했고, 설계 논의·코드 리뷰·테스트 작성·측정 스크립트·문서 정리에 AI 도구(Claude Code)의 도움을 받았습니다. 테스트와 측정 코드는 AI가 작성한 부분이 많고, 그만큼 변이 확인으로 검증했습니다.
+학습을 겸한 개인 프로젝트입니다. Java 본 코드는 대부분 직접 작성했고(일부 수정은 AI), 설계 논의와 코드 리뷰에 AI 도구(Claude Code)를 썼습니다. 테스트, 측정 스크립트, 문서, 배포 워크플로와 AWS 스크립트, 시연 페이지는 AI가 작성한 비중이 큽니다. AI가 쓴 테스트는 일부 대상에서 변이 확인으로 점검했습니다([`docs/metrics.md`](docs/metrics.md) B).
