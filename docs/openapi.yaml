@@ -174,12 +174,86 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /users/addresses/{addressNum}:
+    delete:
+      tags:
+        - User
+      summary: 배송지 삭제
+      description: 본인의 배송지를 삭제합니다. 존재하지 않는 번호와 다른 사용자의 배송지는 구분하지 않고 404입니다.
+      operationId: deleteAddress
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: addressNum
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            example: 101
+      responses:
+        '200':
+          description: 삭제된 배송지
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddressResponseEnvelope'
+        '400':
+          description: addressNum이 숫자가 아님
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/me:
+    delete:
+      tags:
+        - User
+      summary: 회원 탈퇴 (soft delete)
+      description: 로그인한 본인을 익명화하고 배송지를 삭제합니다. 진행 중인 주문이나 진행 중인 공동구매가 있으면 거절합니다.
+      operationId: withdraw
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: 탈퇴 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      withdrawnAt:
+                        type: string
+                        format: date-time
+                        example: '2026-11-20T15:30:00'
+                  error:
+                    nullable: true
+                    example: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: HAS_ACTIVE_ORDER 또는 HAS_ACTIVE_GROUPBUYING
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponseEnvelope'
+
   /users/{uid}/orders:
     get:
       tags:
         - Order
-      summary: 특정 회원의 주문 목록 조회 (관리자/CS용)
-      description: 관리자(ADMIN) 권한으로 특정 회원(uid)의 전체 주문 내역을 페이징 조회합니다.
+      summary: (미구현) 특정 회원의 주문 목록 조회 (관리자/CS용)
+      description: 설계만 있고 구현하지 않았습니다(ADMIN 역할 없음). 관리자(ADMIN) 권한으로 특정 회원(uid)의 전체 주문 내역을 페이징 조회합니다.
       operationId: getUserOrdersByAdmin
       security:
         - BearerAuth: []
