@@ -30,7 +30,7 @@ docker exec "$CONTAINER" mysql -uroot -ploadroot -e \
 # 8080에 이미 다른 프로세스가 있으면 새 앱이 못 뜨는데 응답은 오므로, 띄우기 전에 비어 있는지 확인한다.
 if curl -s -o /dev/null http://localhost:8080/api/v1/none; then echo "[$LABEL] 8080 포트를 이미 다른 프로세스가 쓰고 있다. 중단"; exit 1; fi
 # exec로 서브셸을 java로 바꿔서 $!가 java의 PID가 되게 한다(안 그러면 kill이 서브셸만 죽이고 java가 남는다).
-( cd "$WORK" && exec env MYSQL_PORT=3308 DB_USERNAME=appuser DB_PASSWORD=loadpass ORDER_EXPIRATION_ENABLED=false \
+( cd "$WORK" && exec env MYSQL_PORT=3308 DB_USERNAME=appuser DB_PASSWORD=loadpass JWT_SECRET="${JWT_SECRET:-dev_secret_key_minimum_32_bytes_long_for_hs256_algorithm}" ORDER_EXPIRATION_ENABLED=false \
     java -jar "$JAR" > "$WORK/app.log" 2>&1 ) &
 APP=$!
 for i in $(seq 1 90); do curl -s -o /dev/null http://localhost:8080/api/v1/none && break; sleep 1; done

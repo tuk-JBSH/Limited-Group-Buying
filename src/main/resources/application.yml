@@ -53,8 +53,9 @@ order:
     interval-ms: 60000   # 이전 실행이 끝난 뒤 다음 실행까지의 간격(밀리초)
 
 jwt:
-  # 환경변수 JWT_SECRET이 없으면 사용할 32바이트(256비트) 이상의 개발용 기본키를 설정합니다.
-  secret: ${JWT_SECRET:dev_secret_key_minimum_32_bytes_long_for_hs256_algorithm}
+  # 기본값을 두지 않는다: 저장소에 있는 값으로 서버가 뜨면 누구나 토큰을 위조할 수 있다.
+  # JWT_SECRET(32바이트 이상)이 없으면 JwtProperties 검증에 걸려 기동이 실패한다. .env.example 참고
+  secret: ${JWT_SECRET}
   # 만료 시간은 초 단위로 3600초(1시간)를 설정합니다.
   expiration-time: 3600
 

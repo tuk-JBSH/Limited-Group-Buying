@@ -2,7 +2,7 @@
 
 한정판 음반·아티스트 굿즈를 **정해진 수량만큼만** 공동구매로 파는 서비스의 백엔드입니다. 동시에 몰리는 주문에서도 재고가 틀어지지 않게 하고, 데이터가 커져도 목록이 느려지지 않게 하는 데 집중했습니다. 모든 개선은 **문제를 직접 재현하고 측정한 뒤** 적용했고, 개선이 통하지 않은 것도 그대로 기록했습니다.
 
-> 이 문서의 수치는 모두 [`docs/metrics.md`](docs/metrics.md)(측정 원장)에 조건과 함께 있는 값만 옮겼습니다. 인용 규칙은 [`docs/portfolio_numbers.md`](docs/portfolio_numbers.md).
+> 이 문서의 수치는 모두 [`docs/metrics.md`](docs/metrics.md)(측정 원장)에 조건과 함께 있는 값만 옮겼습니다.
 
 ## 기술 스택
 | 영역 | 사용 |
@@ -54,7 +54,7 @@
 
 ## 로컬 실행
 ```bash
-cp .env.example .env            # DB_PASSWORD, MYSQL_ROOT_PASSWORD를 직접 정한다 (.env는 git에 올라가지 않는다)
+cp .env.example .env            # DB_PASSWORD, MYSQL_ROOT_PASSWORD, JWT_SECRET(32바이트 이상, 필수)을 정한다 (.env는 git에 올라가지 않는다)
 docker compose up -d mysql      # MySQL 8.0 (포트 3307)
 ./gradlew bootRun               # Flyway가 스키마를 만든다
 ```
@@ -87,7 +87,6 @@ GitHub Actions 수동 실행(`Deploy`)으로 JAR를 만들어 S3에 올리고, S
 |---|---|
 | [`docs/metrics.md`](docs/metrics.md) | 측정 원장(날짜·조건·근거). 수치는 여기 있는 것만 인용 |
 | [`docs/troubleshooting/level_1.md`](docs/troubleshooting/level_1.md) | 문제 18건: 재현 → 원인 → 해결 → 전후 측정(Case 1~18) |
-| [`docs/portfolio_numbers.md`](docs/portfolio_numbers.md) | 인용해도 되는 문구, 쓰면 안 되는 주장, 예상 질문과 근거 |
 | [`docs/api_specification.md`](docs/api_specification.md), [`docs/openapi.yaml`](docs/openapi.yaml) | API 명세 |
 | [`docs/aws_notes.md`](docs/aws_notes.md) | AWS 계정 제약, 자동화 도구, 리소스 삭제 확인 |
 | [`docs/study/`](docs/study) | 학습 노트(람다·스트림, OSIV, k6, 모니터링, 캐시 동시성, [커서 페이지네이션](docs/study/keyset_cursor.md), [수동 배포·AWS 개념](docs/study/cd_aws.md), [핵심 백엔드 문제 지도](docs/study/backend_problems_map.md), [폴더 구조](docs/study/project_structure.md), [Spring 기초](docs/study/spring_basics.md), [리눅스·AWS 서버 기초](docs/study/linux_aws_basics.md), [회원 탈퇴(soft delete)](docs/study/soft_delete_withdraw.md), 상황→도구 사전 등) |

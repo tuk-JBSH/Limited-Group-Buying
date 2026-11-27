@@ -27,10 +27,16 @@ Desktop.ini
 
 .env
 
-# repomix로 만든 코드 지도(생성 파일, 코드가 바뀌면 낡음). 생성 방법은 brain/current_state.md
+# repomix로 만든 코드 지도(생성 파일, 코드가 바뀌면 낡음)
 PROJECT_MAP.md
 
 # k6 결과 파일(요약 수치는 docs/metrics.md에 기록)
 load-tests/results/
 frontend/node_modules/
 __pycache__/
+
+# 로컬에만 두는 작업용 문서·에이전트 설정
+brain/
+.agents/
+.agent/
+docs/portfolio_numbers.md
